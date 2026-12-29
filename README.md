@@ -1,3 +1,21 @@
+> **This is a fork.** OpenGalapagOS keeps this fork of
+> [darlinghq/darling-cocotron](https://github.com/darlinghq/darling-cocotron) for
+> [GalapagOS](https://github.com/OpenGalapagOS/GalapagOS). It is an independent implementation of
+> AppKit, CoreGraphics, CoreText, QuartzCore, CoreAutoLayout and CoreData. It is not affiliated
+> with, endorsed by or sponsored by Apple Inc.
+>
+> Upstream's code comes in through the branch `sync`, and our changes are on `develop`. Upstream's
+> files keep upstream's licence ([MIT](LICENSE)), also when they are changed here. A new file
+> says its own.
+>
+> Files of upstream's that are under GPL-3.0 are not here.
+> [`excluded.txt`](.github/scripts/sync/excluded.txt) lists them. They are to be written anew, and until
+> then this does not build as a whole.
+>
+> What follows is upstream's own README. [한국어](docs/locales/README_ko.md)
+>
+> macOS is a trademark of Apple Inc., registered in the U.S. and other countries.
+
 # The Cocotron
 
 [Darling](https://github.com/darlinghq/darling)'s fork of the Cocotron. It has the sources of the frameworks that macOS applications use for their windows, drawing and object graphs.
