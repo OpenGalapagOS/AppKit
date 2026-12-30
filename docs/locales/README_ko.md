@@ -25,6 +25,19 @@ AppKit, CoreGraphics, CoreText, QuartzCore, CoreAutoLayout, CoreData입니다.
 원본의 파일은 원본의 라이선스([MIT](../../LICENSE))를 그대로 따르고, 이 레포에서 고친 것도 같습니다. 새로
 쓴 파일은 파일마다 라이선스를 적습니다. 원본의 파일 가운데 GPL-3.0인 것은 빼 두었습니다. 목록은 [`excluded.txt`](../../.github/scripts/sync/excluded.txt)에 있습니다. 새로 쓸 예정이고, 그 전까지는 전체가 지어지지 않습니다.
 
+시험과 예제를 뺀 수입니다(원본 `031a7ef94` 기준).
+
+| 폴더 | 뺀 파일 |
+|---|---|
+| `AppKit` | 231 |
+| `CoreGraphics` | 95 |
+| `QuartzCore` | 79 |
+| `CoreData` | 25 |
+| `Onyx2D` | 10 |
+| `CoreAutoLayout` | 8 |
+| `CoreText` | 5 |
+| `CollectionViewCore` | 1 |
+
 ## 상표
 
 macOS는 미국과 그 밖의 나라에 등록된 Apple Inc.의 상표입니다.
