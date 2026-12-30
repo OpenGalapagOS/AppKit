@@ -60,6 +60,19 @@ upstream's are only on `sync`, as they came.
 - **What is written anew takes no code from upstream's file.** That file may be read to understand the
   structure, and nothing more. A file of ours under the same name stays when upstream is merged.
 
+What was kept out when the fork was made (upstream at `031a7ef94`), without the tests and the examples:
+
+| Folder | Kept out |
+|---|---|
+| `AppKit` | 231 |
+| `CoreGraphics` | 95 |
+| `QuartzCore` | 79 |
+| `CoreData` | 25 |
+| `Onyx2D` | 10 |
+| `CoreAutoLayout` | 8 |
+| `CoreText` | 5 |
+| `CollectionViewCore` | 1 |
+
 ## What is ours
 
 - Everything this fork adds for its upkeep is in `.github/`, so that merging upstream does not touch
