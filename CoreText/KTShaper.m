@@ -8,6 +8,7 @@
 #import "KTShaper.h"
 #import "KTCoreTextInternal.h"
 #import "KTFontFeatures.h"
+#import "KTDefaultIgnorables.h"
 #import <Foundation/Foundation.h>
 #include <hb.h>
 #include <hb-ot.h>
@@ -149,16 +150,7 @@ static KTTriggerSet *createTriggerSet(CTFontRef font) {
     return set;
 }
 
-static const KTTriggerSet *triggerSet(CTFontRef font) {
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-    static CFMutableDictionaryRef sets; // font name, glyph count and checksum -> KTTriggerSet *
-    const void **slot = KTFontShapingSlot(font);
-    if (slot == NULL)
-        return NULL;
-    const KTTriggerSet *set = __atomic_load_n(slot, __ATOMIC_ACQUIRE);
-    if (set != NULL)
-        return set;
-
+CFStringRef KTFontCopyFaceKey(CTFontRef font) {
     CFStringRef name = CTFontCopyPostScriptName(font);
     CFDataRef head = CTFontCopyTable(font, kCTFontTableHead, kCTFontTableOptionNoOptions);
     uint32_t checksum = 0;
@@ -170,7 +162,20 @@ static const KTTriggerSet *triggerSet(CTFontRef font) {
         CFRelease(head);
     if (name != NULL)
         CFRelease(name);
+    return key;
+}
 
+static const KTTriggerSet *triggerSet(CTFontRef font) {
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static CFMutableDictionaryRef sets; // font name, glyph count and checksum -> KTTriggerSet *
+    const void **slot = KTFontShapingSlot(font);
+    if (slot == NULL)
+        return NULL;
+    const KTTriggerSet *set = __atomic_load_n(slot, __ATOMIC_ACQUIRE);
+    if (set != NULL)
+        return set;
+
+    CFStringRef key = KTFontCopyFaceKey(font);
     pthread_mutex_lock(&lock);
     if (sets == NULL)
         sets = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, NULL);
@@ -427,6 +432,37 @@ static hb_font_t *createCachedFont(CTFontRef font) {
     return shapingFont;
 }
 
+// Feature settings as text, in their order: equal settings give equal text. NULL for settings with other values than
+// numbers and strings.
+static CFStringRef copySettingsText(NSArray *settings) {
+    NSMutableString *text = [[NSMutableString alloc] init];
+    for (NSDictionary *setting in settings) {
+        if (![setting isKindOfClass: [NSDictionary class]]) {
+            [text release];
+            return NULL;
+        }
+        NSArray *keys = [[setting allKeys] sortedArrayUsingSelector: @selector(compare:)];
+        for (NSString *key in keys) {
+            id value = [setting objectForKey: key];
+            if (![value isKindOfClass: [NSNumber class]] && ![value isKindOfClass: [NSString class]]) {
+                [text release];
+                return NULL;
+            }
+            [text appendFormat: @"%@=%@,", key, value];
+        }
+        [text appendString: @";"];
+    }
+    return (CFStringRef) text;
+}
+
+// Variation settings as text, by axis. (The description of a dictionary has its address in it.)
+static CFStringRef copyVariationText(NSDictionary *variation) {
+    NSMutableString *text = [[NSMutableString alloc] init];
+    for (NSNumber *axis in [[variation allKeys] sortedArrayUsingSelector: @selector(compare:)])
+        [text appendFormat: @"%u=%.6g,", [axis unsignedIntValue], [[variation objectForKey: axis] doubleValue]];
+    return (CFStringRef) text;
+}
+
 // The HarfBuzz font of a font object, made once; the object keeps a reference until it goes away.
 static hb_font_t *shapingFontOf(CTFontRef font) {
     hb_font_t **slot = (hb_font_t **) KTFontShaperSlot(font);
@@ -438,13 +474,17 @@ static hb_font_t *shapingFontOf(CTFontRef font) {
 
     NSArray *settings = (NSArray *) CTFontCopyFeatureSettings(font);
     CFStringRef key = NULL;
-    if (settings == nil) {
+    CFStringRef settingsText = copySettingsText(settings);
+    if (settingsText != NULL) {
         CFStringRef name = CTFontCopyPostScriptName(font);
         CFDictionaryRef variation = CTFontCopyVariation(font);
+        CFStringRef variationText = copyVariationText((NSDictionary *) variation);
         CGAffineTransform matrix = CTFontGetMatrix(font);
-        key = CFStringCreateWithFormat(NULL, NULL, CFSTR("%@/%p/%g/%@/%g,%g,%g,%g"), name, triggerSet(font),
-                                       (double) CTFontGetSize(font), variation != NULL ? (id) variation : @"",
-                                       (double) matrix.a, (double) matrix.b, (double) matrix.c, (double) matrix.d);
+        key = CFStringCreateWithFormat(NULL, NULL, CFSTR("%@/%p/%g/%@/%g,%g,%g,%g/%@"), name, triggerSet(font),
+                                       (double) CTFontGetSize(font), variationText,
+                                       (double) matrix.a, (double) matrix.b, (double) matrix.c, (double) matrix.d, settingsText);
+        CFRelease(variationText);
+        CFRelease(settingsText);
         if (variation != NULL)
             CFRelease(variation);
         if (name != NULL)
@@ -489,8 +529,9 @@ static bool fontCovers(CTFontRef font, const UniChar *text, CFRange cluster) {
     for (CFIndex i = 0; i < cluster.length;) {
         CFIndex units;
         UTF32Char c = codePointAt(text, cluster.location + cluster.length, cluster.location + i, &units);
-        // joiners, variation selectors and tags need no glyph of their own
-        if (!(c == 0x200C || c == 0x200D || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0xE0000 && c <= 0xE0FFF))) {
+        // default-ignorable characters (joiners, direction marks, variation selectors, tags) need no glyph of their
+        // own, so none of them asks for a fallback font
+        if (!((c <= 0xFFFF && KTIsDefaultIgnorableCharacter((unsigned short) c)) || (c >= 0xE0000 && c <= 0xE0FFF))) {
             CGGlyph glyphs[2] = {0, 0};
             CTFontGetGlyphsForCharacters(font, text + cluster.location + i, glyphs, units);
             if (glyphs[0] == 0)
@@ -572,6 +613,11 @@ bool KTShapeRange(CFStringRef string, CFRange range, CFDictionaryRef attributes,
     if (text == NULL)
         return false;
     CFStringGetCharacters(string, CFRangeMake(textStart, textLength), text);
+    // HarfBuzz does not count the annotation controls among the ignorable characters and would draw the font's
+    // missing glyph for them: it gets one that it hides
+    for (CFIndex i = 0; i < textLength; i++)
+        if (text[i] >= 0xFFF9 && text[i] <= 0xFFFB)
+            text[i] = 0x200B;
 
     // What HarfBuzz does by itself is what CoreText does without being asked: common, contextual and required ligatures,
     // contextual alternates and kerning.
@@ -644,6 +690,9 @@ bool KTShapeRange(CFStringRef string, CFRange range, CFDictionaryRef attributes,
             script = USCRIPT_COMMON;
 
         CTFontRef clusterFont = font;
+        // a cluster of nothing but an ignorable character stays with the stretch before it
+        if (spanFont != NULL && cluster.length == 1 && KTIsDefaultIgnorableCharacter(text[cluster.location]))
+            clusterFont = spanFont;
         bool emoji = c >= 0x1F000;
         if (emoji || !fontCovers(font, text, cluster)) {
             // the fallback found last serves as long as it has the glyphs

@@ -21,7 +21,7 @@ commit="$(git rev-parse --verify "${1:?usage: $0 COMMIT}^{commit}")"
 
 {
     # exit status 1 only says that nothing was found
-    git -c core.quotePath=false grep -l -I -E '(^|[^L])A?GPL[- v]?[23]|GNU (Affero )?General Public Licen' "$commit" -- \
+    git -c core.quotePath=false grep -l -I -E '(^|[^L])A?GPL([- v]?[23]|,? [Vv]ersion)|GNU (A?GPL|(Affero )?General Public Licen)' "$commit" -- \
         | sed "s/^$commit://" || [[ "${PIPESTATUS[0]}" == 1 ]]
     for path in "${barred_by_hand[@]}"; do
         git cat-file -e "$commit:$path" 2>/dev/null && echo "$path"

@@ -8,7 +8,8 @@
 # left. Each line is the file that names it, a tab, and what it names. While there is one, that
 # part does not build.
 #
-# A name counts only when no other file here answers to it, so what we wrote anew is not listed.
+# A name counts only when no other file here answers to it, so what we wrote anew is not listed. A file
+# of the tests or the examples answers only to them: their stand-ins for a header are not built in.
 set -euo pipefail
 # merge-upstream.sh takes paths as they are; here they are patterns
 unset GIT_LITERAL_PATHSPECS
@@ -33,9 +34,10 @@ excluded="${SYNC_EXCLUDED_FILE:-$here/excluded.txt}"
         while (match(rest, /\//)) { rest = substr(rest, RSTART + 1); set[rest] = 1 }
     }
     function plain(name) { while (sub(/^\.\.?\//, "", name)) {} return name }
+    function apart(path) { return path ~ /^(tests|examples)\// }
     function folders(path, set) { while (sub(/\/[^\/]*$/, "", path)) set[path] = 1 }
     $1 == "E" { ends($2, out); folders($2, outdir); next }
-    $1 == "H" { ends($2, here); folders($2, heredir); next }
+    $1 == "H" { if (apart($2)) ends($2, beside); else ends($2, here); folders($2, heredir); next }
     $1 == "U" {
         folder = $2; sub(/[^\/]*$/, "", folder); folder = folder $3
         if (folder in outdir && !(folder in heredir)) print $2 "\t" $3
@@ -43,6 +45,6 @@ excluded="${SYNC_EXCLUDED_FILE:-$here/excluded.txt}"
     }
     {
         name = plain($3)
-        if (name in out && !(name in here)) print $2 "\t" $3
+        if (name in out && !(name in here) && !(apart($2) && name in beside)) print $2 "\t" $3
     }
 ' | LC_ALL=C sort -u

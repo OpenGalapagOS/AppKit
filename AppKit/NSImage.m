@@ -330,6 +330,10 @@ NSImageName const NSImageNameTouchBarVolumeUpTemplate =
 }
 @end
 
+@interface NSBundle (NSImageFiles)
+- (NSImage *) _imageFromFilesNamed: (NSString *) name;
+@end
+
 @interface NSImage (NineParts)
 - (BOOL) _drawNinePartInRect: (NSRect) rect
                     fromRect: (NSRect) source
@@ -353,6 +357,8 @@ NSImageName const NSImageNameTouchBarVolumeUpTemplate =
 - (NSDictionary *) _scaleHint: (CGFloat) scale;
 - (BOOL) _focusBitmapHasNoAlphaForOldPrograms;
 @end
+
+static NSSize destinationScale(NSGraphicsContext *context, NSDictionary *hints);
 
 @implementation NSImage
 
@@ -447,20 +453,15 @@ NSImageName const NSImageNameTouchBarVolumeUpTemplate =
 
         for (i = 0; i < count; i++) {
             NSBundle *bundle = [bundles objectAtIndex: i];
-            NSString *path = [bundle pathForImageResource: name];
-
-            if (path != nil) {
-                image = [[[NSImage alloc] initWithContentsOfFile: path]
-                        autorelease];
+            image = [bundle _imageFromFilesNamed: name];
+            if (image) {
                 [image setName: name];
-                if (image) {
-                    // Images whose name ends in "Template" are template images.
-                    // So are the default state images of menu items.
-                    if ([name hasSuffix: @"Template"] || [name isEqualToString: @"NSMenuCheckmark"] ||
-                        [name isEqualToString: @"NSMenuMixedState"])
-                        [image setTemplate: YES];
-                    break;
-                }
+                // Images whose name ends in "Template" are template images.
+                // So are the default state images of menu items.
+                if ([name hasSuffix: @"Template"] || [name isEqualToString: @"NSMenuCheckmark"] ||
+                    [name isEqualToString: @"NSMenuMixedState"])
+                    [image setTemplate: YES];
+                break;
             }
         }
     }
@@ -895,6 +896,16 @@ static void drawAddRemoveTemplate(NSSize size, BOOL add) {
 
     [NS_EXTRA(NSImage, self)->_representations addObjectsFromArray: reps];
 
+    // "name@2x.png" has two pixels for each point.
+    NSString *name = [[path lastPathComponent] stringByDeletingPathExtension];
+    CGFloat scale = [name hasSuffix: @"@2x"] ? 2 : [name hasSuffix: @"@3x"] ? 3 : 1;
+    if (scale > 1) {
+        for (NSImageRep *rep in reps) {
+            if ([rep isKindOfClass: [NSBitmapImageRep class]])
+                [rep setSize: NSMakeSize([rep pixelsWide] / scale, [rep pixelsHigh] / scale)];
+        }
+    }
+
     return self;
 }
 
@@ -926,7 +937,11 @@ static void drawAddRemoveTemplate(NSSize size, BOOL add) {
     NSSize size = (proposedDestRect != NULL) ? proposedDestRect->size : [self size];
     if (!(size.width > 0 && size.height > 0 && isfinite(size.width) && isfinite(size.height)))
         return NULL;
-    size_t width = ceil(size.width), height = ceil(size.height);
+    // The rect is in the coordinates of the context or of the transform hint, and the image gets their pixels.
+    // Without both it has a pixel for each point (macOS takes the scale of the screen).
+    NSSize scale = context != nil || [hints objectForKey: NSImageHintCTM] != nil ? destinationScale(context, hints)
+                                                                                 : NSMakeSize(1, 1);
+    size_t width = ceil(size.width * scale.width - 1e-6), height = ceil(size.height * scale.height - 1e-6);
 
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
     // An explicit byte order: Onyx2D stores the default order as ABGR, unlike Apple's RGBA.
@@ -936,12 +951,13 @@ static void drawAddRemoveTemplate(NSSize size, BOOL add) {
     if (bitmap == NULL)
         return NULL;
     CGContextClearRect(bitmap, CGRectMake(0, 0, width, height));
+    CGContextScaleCTM(bitmap, width / size.width, height / size.height);
 
     // The thread dictionary may be the only owner of the current context.
     NSGraphicsContext *previous = [[NSGraphicsContext currentContext] retain];
     [NSGraphicsContext setCurrentContext:
             [NSGraphicsContext graphicsContextWithGraphicsPort: bitmap flipped: NO]];
-    [self drawInRect: NSMakeRect(0, 0, width, height)
+    [self drawInRect: NSMakeRect(0, 0, size.width, size.height)
             fromRect: NSZeroRect
            operation: NSCompositeSourceOver
             fraction: 1.0];
@@ -3147,7 +3163,7 @@ static CGFloat symbolTextStylePointSize(NSFontTextStyle style) {
 
 @implementation NSBundle (NSImage)
 
-- (NSString *) pathForImageResource: (NSString *) name {
+- (NSString *) _pathForImageFileNamed: (NSString *) name {
     NSString *extension = [name pathExtension];
     if (extension && extension.length) {
         NSString *baseName = [name stringByDeletingPathExtension];
@@ -3180,6 +3196,65 @@ static CGFloat symbolTextStylePointSize(NSFontTextStyle style) {
                           ofType: [name pathExtension]];
 }
 
+static void addScaledFileNames(NSMutableSet *names, NSString *folder, BOOL localized) {
+    for (NSString *file in [[NSFileManager defaultManager] contentsOfDirectoryAtPath: folder error: NULL]) {
+        NSString *name = [file stringByDeletingPathExtension];
+        if ([name hasSuffix: @"@2x"] || [name hasSuffix: @"@3x"])
+            [names addObject: name];
+        else if (localized && [[file pathExtension] isEqualToString: @"lproj"])
+            addScaledFileNames(names, [folder stringByAppendingPathComponent: file], NO);
+    }
+}
+
+// The names of the files for scales of 2 and 3 in all localizations, without their extensions. Listed once, because
+// most images have no such file and looking for one means a search for each image type.
+- (NSSet *) _scaledFileNames {
+    static char key;
+    NSSet *result = objc_getAssociatedObject(self, &key);
+
+    if (result == nil) {
+        NSMutableSet *names = [NSMutableSet set];
+        addScaledFileNames(names, [self resourcePath], YES);
+        objc_setAssociatedObject(self, &key, names, OBJC_ASSOCIATION_RETAIN);
+        result = names;
+    }
+    return result;
+}
+
+- (NSString *) _pathForImageFileNamed: (NSString *) name scale: (int) scale {
+    if (scale == 1 || name == nil)
+        return [self _pathForImageFileNamed: name];
+
+    NSString *scaled = [name stringByAppendingFormat: @"@%dx", scale];
+    // The list has no files of other folders.
+    if ([name rangeOfString: @"/"].location == NSNotFound && ![[self _scaledFileNames] containsObject: scaled])
+        return nil;
+    return [self _pathForImageFileNamed: scaled];
+}
+
+// The file for a scale of 1, else the one for 2 or 3.
+- (NSString *) pathForImageResource: (NSString *) name {
+    NSString *path = nil;
+    for (int scale = 1; path == nil && scale <= 3; scale++)
+        path = [self _pathForImageFileNamed: name scale: scale];
+    return path;
+}
+
+// One image with the bitmaps of "name@3x", "name@2x" and "name", which can be files of different types.
+- (NSImage *) _imageFromFilesNamed: (NSString *) name {
+    NSImage *result = nil;
+
+    for (int scale = 3; scale >= 1; scale--) {
+        NSString *path = [self _pathForImageFileNamed: name scale: scale];
+        NSImage *image = path != nil ? [[[NSImage alloc] initWithContentsOfFile: path] autorelease] : nil;
+        if (result == nil)
+            result = image;
+        else
+            [result addRepresentations: [image representations]];
+    }
+    return result;
+}
+
 - (NSURL *) URLForImageResource: (NSString *) name {
     NSString *path = [self pathForImageResource: name];
     if (path == nil)
@@ -3187,12 +3262,10 @@ static CGFloat symbolTextStylePointSize(NSFontTextStyle style) {
     return [NSURL fileURLWithPath: path];
 }
 
-// An image file of the bundle, else an image set of its asset catalog.
+// The image files of the bundle, else an image set of its asset catalog.
 - (NSImage *) imageForResource: (NSString *) name {
-    NSString *path = [self pathForImageResource: name];
-    if (path == nil)
-        return [[NSAssetCatalog catalogForBundle: self] imageNamed: name];
-    return [[[NSImage alloc] initWithContentsOfFile: path] autorelease];
+    NSImage *image = [self _imageFromFilesNamed: name];
+    return image != nil ? image : [[NSAssetCatalog catalogForBundle: self] imageNamed: name];
 }
 
 @end
