@@ -71,6 +71,16 @@ o_fr5_what_still_names_them_is_listed() {
         || fail "missing.txt is wrong"
 }
 
+o_fr5_a_stand_in_of_the_tests_answers_only_to_them() {
+    mkdir -p tests/shim && echo "stand-in" > tests/shim/barred.h && printf '#import "barred.h"\n' > tests/uses.m
+    git add . && git commit -qm "Test: Add a stand-in"
+    (cd "$work/upstream" && sed -i 's/^19$/nineteen/' free.m)
+    upstream_does "Once more"
+    merge > /dev/null
+    grep -q "^user.m" .github/scripts/sync/missing.txt || fail "a stand-in of the tests hides a missing header"
+    if grep -q "^tests/uses.m" .github/scripts/sync/missing.txt; then fail "a test does not find its stand-in"; fi
+}
+
 o_fr5_our_own_file_of_that_name_stays() {
     echo "ours" > barred.m && git add . && git commit -qm "Feat: Write barred.m anew"
     (cd "$work/upstream" && gpl "third" > barred.m)
@@ -122,6 +132,7 @@ o_fr5_nothing_new_makes_no_commit() {
 o_fr5_the_barred_files_are_named
 o_fr5_new_and_changed_barred_files_stay_out
 o_fr5_what_still_names_them_is_listed
+o_fr5_a_stand_in_of_the_tests_answers_only_to_them
 o_fr5_our_own_file_of_that_name_stays
 o_fr5_a_file_whose_licence_changes
 o_fr5_a_renamed_barred_file_stays_out
