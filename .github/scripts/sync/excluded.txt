@@ -477,9 +477,11 @@ tests/appkit-window-order-out-hidden-host.sh
 tests/appkit-writing-tools-context.m
 tests/appkit-writing-tools-coordinator.m
 tests/appkit-x11-backing-scale-reevaluation.sh
+tests/bitmap-context-release-callback.c
 tests/cametal-drawable-pool-check.py
 tests/cametal-presentation-bench.cpp
 tests/cametal-presentation-scheduler.cpp
+tests/cgs-symbolic-hotkeys.c
 tests/coredata-batch-requests.m
 tests/coredata-compiled-model/compiled-fetch.m
 tests/coredata-context-notification-names.m
@@ -510,6 +512,9 @@ tests/coregraphics-cgs-surface-order.c
 tests/coregraphics-cgs-window-lifetime.c
 tests/coregraphics-cgs-window-notifications.m
 tests/coregraphics-cgs-x11-window.c
+tests/coregraphics-color-match-space.m
+tests/coregraphics-colorspace-conversion.c
+tests/coregraphics-colorspace-icc-data.c
 tests/coregraphics-context-draw-tiled-image-host.c
 tests/coregraphics-context-draw-tiled-image-host.sh
 tests/coregraphics-context-draw-tiled-image.c
@@ -556,7 +561,10 @@ tests/d4rling-atomic-accessors-runtime.m
 tests/d4rling-coco-mem2.m
 tests/d4rling-own01.m
 tests/fixtures/fonts/DejaVu-LICENSE.txt
+tests/generic-color-spaces.m
+tests/gray8-bitmap-context.c
 tests/imageio-cgbi-png.c
+tests/o2colorconversion-host.c
 tests/onyx2d-blend-mode-formulas-host.c
 tests/onyx2d-blend-mode-formulas-host.sh
 tests/onyx2d-font-advances-race-host.m

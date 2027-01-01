@@ -918,7 +918,6 @@ tests/coregraphics-x11-input-method-no-appkit.m	CoreGraphics/CGSServerSPI.h
 tests/coregraphics-x11-input-method-no-appkit.m	CoreGraphics/CGSWindow.h
 tests/coregraphics-x11-menu-input.m	CoreGraphics/CGSWindow.h
 tests/coregraphics-x11-toplevel-decorations.m	CoreGraphics/CGSWindow.h
-tests/o2colorconversion-host.c	Onyx2D/O2ColorConversion.h
 tests/o2coloricc-host.c	Onyx2D/O2ColorICC.h
 tests/quartzcore-edrmetadata.m	../QuartzCore/CAEDRMetadataInternal.h
 tests/quartzcore-edrmetadata.m	QuartzCore/CAEDRMetadata.h

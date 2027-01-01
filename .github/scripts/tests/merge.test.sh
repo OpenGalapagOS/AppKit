@@ -34,6 +34,8 @@ echo "will be barred" > turns.m
 printf '#import "barred.h"\n' > user.m
 printf 'add_library(x free.m\n    barred.m user.m)\n' > CMakeLists.txt
 echo "A tool under GPLv3 made this list" > mention.txt
+echo "// Free software under the GNU GPL version 3 or later." > words.m
+echo "// Free software under the GNU LGPL version 2.1 or later." > lesser.m
 mkdir shim && echo "by hand" > shim/sdk.h
 printf 'module Shim {\n    umbrella "shim"\n}\n' > module.modulemap
 git add . && git commit -qm "Upstream"
@@ -50,7 +52,7 @@ xargs git rm -q < .github/scripts/sync/excluded.txt
 git add . && git commit -qm "Chore: Keep out what is barred"
 
 o_fr5_the_barred_files_are_named() {
-    [[ "$(paste -sd ' ' .github/scripts/sync/excluded.txt)" == "barred.h barred.m later.m old-name.m shim/sdk.h" ]] \
+    [[ "$(paste -sd ' ' .github/scripts/sync/excluded.txt)" == "barred.h barred.m later.m old-name.m shim/sdk.h words.m" ]] \
         || fail "barred: $(paste -sd ' ' .github/scripts/sync/excluded.txt)"
 }
 
