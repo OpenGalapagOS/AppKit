@@ -28,6 +28,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 @class NSCursor, NSTrackingArea;
 
+// Tells a view and its subviews of a new effective appearance, stopping at views with an appearance of their own.
+void propagateAppearanceChangeToView(NSView *view);
+
 @interface NSWindow (NSWindow_private)
 // The window system's edge of a window with a shadow that the window system does not frame (a borderless window with
 // -hasShadow, such as a menu window): drawn by the platform window over the outermost pixels of its backing every time
@@ -51,6 +54,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 // The CGSToplevelTitlebarKind of the window, and telling the platform window of it.
 - (int) _titlebarKindForStyleMask: (NSUInteger) styleMask;
 - (void) _updatePlatformTitlebarKindForStyleMask: (NSUInteger) styleMask;
+// The window's effective appearance is another one (its own, its source's or the application's changed): its views are told
+// and drawn again, and the window system's frame follows.
+- (void) _effectiveAppearanceDidChange;
 // What the window is to the window system: a DarlingWindowPresentation (see
 // DarlingWindowPresentation.h), decided from the window's current state.
 - (int) _windowPresentation;
@@ -59,6 +65,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 // only in a dimension where the content limit is set, so that the title bar a window always has is not
 // a limit of its own. A 0 minimum or a maximum of FLT_MAX or more (or of 0 or less) is no limit.
 - (NSSize) _minFrameSize;
+// The aspect ratio a user's resize keeps (NSZeroSize for none), of the frame less `border`.
+- (NSSize) _resizeAspectRatioWithBorder: (NSSize *) border;
 - (NSSize) _maxFrameSize;
 - (CGContextRef) cgContext;
 - (BOOL) _isActive;
@@ -72,6 +80,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 - (BOOL) _awaitsPlatformActivation;
 - (NSResponder *) _currentFirstResponder;
 - (BOOL) _isHiddenForDeactivation;
+// Whether the window takes the mouse only where it draws something (see CoreGraphics/CGSDrawnMask.h).
+- (BOOL) _takesMouseWhereDrawn;
 // For an alert's window, see -_updateLevelForActivation
 - (void) _setNormalLevelWhileInactive;
 - (void) _updateLevelForActivation;

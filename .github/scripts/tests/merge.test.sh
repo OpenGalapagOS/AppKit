@@ -34,6 +34,8 @@ echo "will be barred" > turns.m
 printf '#import "barred.h"\n' > user.m
 printf 'add_library(x free.m\n    barred.m user.m)\n' > CMakeLists.txt
 echo "A tool under GPLv3 made this list" > mention.txt
+echo "// Free software under the GNU GPL version 3 or later." > words.m
+echo "// Free software under the GNU LGPL version 2.1 or later." > lesser.m
 mkdir shim && echo "by hand" > shim/sdk.h
 printf 'module Shim {\n    umbrella "shim"\n}\n' > module.modulemap
 git add . && git commit -qm "Upstream"
@@ -50,7 +52,7 @@ xargs git rm -q < .github/scripts/sync/excluded.txt
 git add . && git commit -qm "Chore: Keep out what is barred"
 
 o_fr5_the_barred_files_are_named() {
-    [[ "$(paste -sd ' ' .github/scripts/sync/excluded.txt)" == "barred.h barred.m later.m old-name.m shim/sdk.h" ]] \
+    [[ "$(paste -sd ' ' .github/scripts/sync/excluded.txt)" == "barred.h barred.m later.m old-name.m shim/sdk.h words.m" ]] \
         || fail "barred: $(paste -sd ' ' .github/scripts/sync/excluded.txt)"
 }
 
@@ -67,6 +69,16 @@ o_fr5_new_and_changed_barred_files_stay_out() {
 o_fr5_what_still_names_them_is_listed() {
     printf 'CMakeLists.txt\tbarred.m\nmodule.modulemap\tshim\nuser.m\tbarred.h\n' | diff - <(grep -v '^#' .github/scripts/sync/missing.txt) \
         || fail "missing.txt is wrong"
+}
+
+o_fr5_a_stand_in_of_the_tests_answers_only_to_them() {
+    mkdir -p tests/shim && echo "stand-in" > tests/shim/barred.h && printf '#import "barred.h"\n' > tests/uses.m
+    git add . && git commit -qm "Test: Add a stand-in"
+    (cd "$work/upstream" && sed -i 's/^19$/nineteen/' free.m)
+    upstream_does "Once more"
+    merge > /dev/null
+    grep -q "^user.m" .github/scripts/sync/missing.txt || fail "a stand-in of the tests hides a missing header"
+    if grep -q "^tests/uses.m" .github/scripts/sync/missing.txt; then fail "a test does not find its stand-in"; fi
 }
 
 o_fr5_our_own_file_of_that_name_stays() {
@@ -120,6 +132,7 @@ o_fr5_nothing_new_makes_no_commit() {
 o_fr5_the_barred_files_are_named
 o_fr5_new_and_changed_barred_files_stay_out
 o_fr5_what_still_names_them_is_listed
+o_fr5_a_stand_in_of_the_tests_answers_only_to_them
 o_fr5_our_own_file_of_that_name_stays
 o_fr5_a_file_whose_licence_changes
 o_fr5_a_renamed_barred_file_stays_out
