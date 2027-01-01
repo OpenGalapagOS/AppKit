@@ -27,12 +27,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 #include <CoreGraphics/CGBase.h>
 
-typedef CF_ENUM(uint32_t, CGRectEdge) {
-    CGRectMinXEdge,
-    CGRectMinYEdge,
-    CGRectMaxXEdge,
-    CGRectMaxYEdge
-};
+/* CGRectEdge is declared by CoreFoundation's CFCGTypes.h. */
 
 COREGRAPHICS_EXPORT const CGRect CGRectZero;
 COREGRAPHICS_EXPORT const CGRect CGRectNull;

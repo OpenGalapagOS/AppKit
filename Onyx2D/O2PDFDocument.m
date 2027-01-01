@@ -139,10 +139,15 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
     if ([[self trailer] getArrayForKey: "ID" value: &identifiers])
         [identifiers getStringAtIndex: 0 value: &identifier];
+#if __has_include(<CommonCrypto/CommonCryptor.h>)
     _security = [[O2PDFSecurity alloc]
             initWithDictionary: [self encryptDictionary]
                     identifier: identifier ? [NSData dataWithBytes: [identifier bytes] length: [identifier length]]
                                            : [NSData data]];
+#else
+    // nothing can decrypt it yet, so it stays locked
+    (void) identifier;
+#endif
     [self unlockWithPassword: ""];
 }
 

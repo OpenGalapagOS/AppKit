@@ -23,16 +23,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <CoreGraphics/CGGeometry.h>
 #import <CoreGraphics/CoreGraphicsExport.h>
 
-// named as in macOS's SDK, so that the struct can be forward-declared
-struct CGAffineTransform {
-    CGFloat a;
-    CGFloat b;
-    CGFloat c;
-    CGFloat d;
-    CGFloat tx;
-    CGFloat ty;
-};
-typedef struct CGAffineTransform CGAffineTransform;
+/* CGAffineTransform itself is declared by CoreFoundation's CFCGTypes.h. */
 
 COREGRAPHICS_EXPORT const CGAffineTransform CGAffineTransformIdentity;
 
