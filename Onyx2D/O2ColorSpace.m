@@ -221,6 +221,7 @@ O2ColorSpaceRef O2ColorSpaceCreateWithName(CFStringRef name) {
         CFSTR("kCGColorSpaceDisplayP3_HLG"),
         CFSTR("kCGColorSpaceDisplayP3_PQ"),
         CFSTR("kCGColorSpaceITUR_709_PQ"),
+        CFSTR("kCGColorSpaceITUR_709_HLG"),
         CFSTR("kCGColorSpaceITUR_2020_sRGBGamma"),
         CFSTR("kCGColorSpaceITUR_2100_PQ"),
         CFSTR("kCGColorSpaceITUR_2100_HLG"),
@@ -312,30 +313,46 @@ static const char *profileDescription(const char *suffix) {
     return NULL;
 }
 
-// ColorSync is the layer below that owns the profiles of the platform spaces which no standard defines. Generic RGB and
-// Generic Gray take their ICC data from the ColorSync profile of that name, so CGColorSpaceCopyICCData, the profile file of the
-// ColorSync profile folder and ColorSyncProfileCreateWithName give the same bytes.
+// ColorSync is the layer below that owns the profiles of the platform spaces. The named spaces ColorSync has a profile for take
+// their ICC data from it, so CGColorSpaceCopyICCData, ColorSyncProfileCreateWithName and the profile file of the ColorSync
+// profile folder give the same bytes, and a space made from such a profile is the named one. On macOS 26.7.3 (tier 2) an
+// extended-range space gives the profile of its standard form.
+extern CFStringRef kColorSyncSRGBProfile;
+extern CFStringRef kColorSyncAdobeRGB1998Profile;
+extern CFStringRef kColorSyncITUR2020Profile;
 extern CFStringRef kColorSyncGenericRGBProfile;
 extern CFStringRef kColorSyncGenericGrayProfile;
+extern CFStringRef kColorSyncGenericGrayGamma22Profile;
 extern CFTypeRef ColorSyncProfileCreateWithName(CFStringRef name);
 extern CFDataRef ColorSyncProfileCopyData(CFTypeRef profile, CFErrorRef *error);
 
 static CFDataRef copyColorSyncICCData(const char *suffix) {
-    CFStringRef profileName;
+    const struct {
+        const char *suffix;
+        CFStringRef profileName;
+    } profiles[] = {
+        {"SRGB", kColorSyncSRGBProfile},
+        {"ExtendedSRGB", kColorSyncSRGBProfile},
+        {"AdobeRGB1998", kColorSyncAdobeRGB1998Profile},
+        {"ITUR_2020", kColorSyncITUR2020Profile},
+        {"ExtendedITUR_2020", kColorSyncITUR2020Profile},
+        {"GenericRGB", kColorSyncGenericRGBProfile},
+        {"GenericGray", kColorSyncGenericGrayProfile},
+        {"GenericGrayGamma2_2", kColorSyncGenericGrayGamma22Profile},
+        {"ExtendedGray", kColorSyncGenericGrayGamma22Profile},
+    };
 
-    if (strcmp(suffix, "GenericRGB") == 0)
-        profileName = kColorSyncGenericRGBProfile;
-    else if (strcmp(suffix, "GenericGray") == 0)
-        profileName = kColorSyncGenericGrayProfile;
-    else
-        return NULL;
+    for (size_t i = 0; i < sizeof(profiles) / sizeof(profiles[0]); i++) {
+        if (strcmp(suffix, profiles[i].suffix) != 0)
+            continue;
+        CFTypeRef profile = ColorSyncProfileCreateWithName(profiles[i].profileName);
+        CFDataRef data = profile != NULL ? ColorSyncProfileCopyData(profile, NULL) : NULL;
 
-    CFTypeRef profile = ColorSyncProfileCreateWithName(profileName);
-    CFDataRef data = profile != NULL ? ColorSyncProfileCopyData(profile, NULL) : NULL;
-
-    if (profile != NULL)
-        CFRelease(profile);
-    return data;
+        if (profile != NULL)
+            CFRelease(profile);
+        return data;
+    }
+    return NULL;
 }
 
 CFDataRef O2ColorSpaceCopyICCData(O2ColorSpaceRef self) {
@@ -547,11 +564,11 @@ O2ColorSpaceModel O2ColorSpaceGetModel(O2ColorSpaceRef self) {
 }
 
 - (BOOL) isEqualToColorSpace: (O2ColorSpaceRef) otherX {
-    O2ColorSpace_indexed *other = (O2ColorSpace_indexed *) other;
+    O2ColorSpace_indexed *other = (O2ColorSpace_indexed *) otherX;
     if (self->_type != other->_type)
         return NO;
 
-    if (![self->_base isEqualToColorSpace: other->_base])
+    if (![self->_base isEqual: other->_base])
         return NO;
     if (self->_hival != other->_hival)
         return NO;
@@ -563,6 +580,14 @@ O2ColorSpaceModel O2ColorSpaceGetModel(O2ColorSpaceRef self) {
             return NO;
 
     return YES;
+}
+
+- (BOOL) isEqual: (id) other {
+    return other == self || ([other isKindOfClass: [O2ColorSpace_indexed class]] && [self isEqualToColorSpace: other]);
+}
+
+- (NSUInteger) hash {
+    return (NSUInteger) _type * 31 + _hival;
 }
 
 - (O2ColorSpaceRef) baseColorSpace {

@@ -23,6 +23,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/AppKitIvarLayout.h>
 #import <AppKit/AppKitExport.h>
 #import <AppKit/NSResponder.h>
+#import <AppKit/NSLayoutConstraint.h>
 #import <AppKit/NSView.h>
 #import <AppKit/NSApplication.h>
 #import <ApplicationServices/ApplicationServices.h>
@@ -329,6 +330,7 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
         BOOL _excludedFromWindowsMenu;
         BOOL _isDeferred;
         BOOL _dynamicDepthLimit;
+        NSWindowDepth _depthLimit;
         BOOL _canStoreColor;
         BOOL _isOneShot;
         BOOL _useOptimizedDrawing;
@@ -361,6 +363,8 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
         BOOL _showsResizeIndicator;
         BOOL _showsToolbarButton;
         BOOL _ignoresMouseEvents;
+        BOOL _ignoresMouseEventsSet; // -setIgnoresMouseEvents: was sent
+        int _redrawPending; // -setOpaque: on another thread asked the main thread to draw (atomic)
         BOOL _isMovableByWindowBackground;
         NSWindowAnimationBehavior _animationBehavior;
         NSWindowSharingType _sharingType;
@@ -378,6 +382,7 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
 
 
         NSMutableDictionary *_threadToContext;
+        NSUInteger _contextGeneration; // goes up when the contexts in _threadToContext are given up
 
         NSUndoManager *_undoManager;
 
@@ -461,6 +466,22 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
         BOOL _isPlacedOnGivenScreen;
         // Set by the private -setInspectorBar:; nil by default.
         id _inspectorBar;
+        BOOL _titlebarHandlesDoubleClickWhenTransparent;
+        // What the observers of contentLayoutRect and the content view were last told, see NSWindowFullSizeContent.m.
+        NSRect _reportedContentLayoutRect;
+        CGFloat _reportedContentCover;
+        BOOL _answersReportedContentLayoutRect;
+        BOOL _installingFirstContentView;
+        // The scroll views under the title bar or toolbar (weak), and whether content is scrolled under it.
+        NSHashTable *_scrollViewsUnderTitlebar;
+        BOOL _contentIsScrolledUnderTitlebar;
+        BOOL _hasHorizontalAnchorAttribute;
+        BOOL _hasVerticalAnchorAttribute;
+        NSLayoutAttribute _horizontalAnchorAttribute;
+        NSLayoutAttribute _verticalAnchorAttribute;
+        // Set by the private -setTitlebarHeight: / -setStandardWindowButtonGroupOffset: (SPI).
+        CGFloat _titlebarHeight;
+        NSPoint _standardWindowButtonGroupOffset;
     NS_EXTRA_IVARS_END(NSWindow)
 }
 
@@ -728,6 +749,10 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
 - (void) display;
 - (void) updateConstraintsIfNeeded;
 - (void) layoutIfNeeded;
+- (NSLayoutAttribute) anchorAttributeForOrientation:
+        (NSLayoutConstraintOrientation) orientation;
+- (void) setAnchorAttribute: (NSLayoutAttribute) attr
+             forOrientation: (NSLayoutConstraintOrientation) orientation;
 
 - (void) invalidateShadow;
 

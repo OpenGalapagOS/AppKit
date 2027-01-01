@@ -23,12 +23,18 @@ CA_EXPORT NSString *const kCARendererClearsDestination;
         BOOL _roundedClipUnavailable;
         unsigned int _backdropBlurProgram;
         BOOL _backdropBlurUnavailable;
-        int _backdropDestination;
+        struct CARendererBackdropCache *_backdropCache;
         unsigned int _maskProgram;
         BOOL _maskUnavailable;
         unsigned int _filterProgram;
         BOOL _filterUnavailable;
         BOOL _compositesOnly;
+        BOOL _backdropUploaded;
+        // The layers were laid out, displayed and compared for the next -render, see -_prepareFrameInRect:...
+        BOOL _prepared;
+        BOOL _comparedBackdrop; // the tree had a backdrop then
+        NSData *_backdropCaptures;
+        CGRect _partialRect;
         NSMutableArray *_shadowCache;
         NSUInteger _shadowCacheBytes;
         uint64_t _shadowCacheUse;
@@ -38,6 +44,7 @@ CA_EXPORT NSString *const kCARendererClearsDestination;
         CFTimeInterval _frameTime;
         BOOL _tracksUpdates;
         BOOL _updateComputed;
+        BOOL _externalDamage;
         CGRect _updateBounds;
         CGRect _changedSinceCompared;
         CFTimeInterval _comparedTime;
@@ -49,6 +56,9 @@ CA_EXPORT NSString *const kCARendererClearsDestination;
         int _shadowSpareSize[2];
         BOOL _makingShadow;
         uint64_t _shadowScratchFrame;
+        // Textures that rounded and masked layers are drawn through, newest first
+        struct { unsigned int texture, framebuffer; int width, height; } _offscreens[8];
+        uint64_t _offscreenFrame;
     NS_EXTRA_IVARS_END(CARenderer)
 }
 

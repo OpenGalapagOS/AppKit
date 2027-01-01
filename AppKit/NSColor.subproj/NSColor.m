@@ -17,6 +17,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
+#import "../private-include/AppKit/DarlingDisplay.h"
 #import <AppKit/NSBezierPath.h>
 #import <AppKit/NSColor.h>
 #import <AppKit/NSDisplay.h>
@@ -207,6 +208,10 @@ static void encodeColorComponents(NSCoder *coder, NSString *key, const CGFloat *
     [coder encodeBytes: (const uint8_t *) bytes length: strlen(bytes) + 1 forKey: key];
 }
 
+// The named constant colors are calibrated colors in a device space. An archive of one says so in a key of our own
+// (which other readers ignore), so that it is decoded equal to the constant: colors compare their color spaces by value.
+static NSString *const kDeviceSpaceKey = @"DarlingDeviceColorSpace";
+
 - (void) encodeWithCoder: (NSCoder *) coder {
 
     if ([coder allowsKeyedCoding]) {
@@ -223,6 +228,14 @@ static void encodeColorComponents(NSCoder *coder, NSString *key, const CGFloat *
             [coder encodeInt: 1 forKey: @"NSColorSpace"];
             const CGFloat components[] = {r, g, b, a};
             encodeColorComponents(coder, @"NSRGB", components, 4);
+            if ([[self colorSpace] isEqual: [NSColorSpace sRGBColorSpace]]) {
+                // An sRGB color keeps its color space the way macOS 26.7.3 archives it: the exact components and an
+                // NSColorSpace (black-box observation of an archive's property list).
+                encodeColorComponents(coder, @"NSComponents", components, 4);
+                [coder encodeObject: [NSColorSpace sRGBColorSpace] forKey: @"NSCustomColorSpace"];
+            } else if ([[self colorSpace] isEqual: [NSColorSpace deviceRGBColorSpace]]) {
+                [coder encodeBool: YES forKey: kDeviceSpaceKey];
+            }
         } else if ([spaceName isEqualToString: NSDeviceRGBColorSpace]) {
             CGFloat r, g, b, a;
 
@@ -237,6 +250,8 @@ static void encodeColorComponents(NSCoder *coder, NSString *key, const CGFloat *
             [coder encodeInt: 3 forKey: @"NSColorSpace"];
             const CGFloat components[] = {g, a};
             encodeColorComponents(coder, @"NSWhite", components, 2);
+            if ([[self colorSpace] isEqual: [NSColorSpace deviceGrayColorSpace]])
+                [coder encodeBool: YES forKey: kDeviceSpaceKey];
         } else if ([spaceName isEqualToString: NSDeviceWhiteColorSpace]) {
             CGFloat g, a;
 
@@ -350,10 +365,14 @@ static void encodeColorComponents(NSCoder *coder, NSString *key, const CGFloat *
     case 2: // NSDeviceRGBColor
     {
         CGFloat values[4] = {0, 0, 0, 1};
+        BOOL isSRGB = NO;
 
         if (keyed != nil) {
+            NSColorSpace *custom = [keyed decodeObjectOfClass: [NSColorSpace class] forKey: @"NSCustomColorSpace"];
+            isSRGB = [custom isEqual: [NSColorSpace sRGBColorSpace]];
+
             NSUInteger length;
-            const uint8_t *rgb = [keyed decodeBytesForKey: @"NSRGB"
+            const uint8_t *rgb = [keyed decodeBytesForKey: isSRGB ? @"NSComponents" : @"NSRGB"
                                            returnedLength: &length];
             NSString *string = [[[NSString alloc]
                     initWithBytes: rgb
@@ -373,7 +392,14 @@ static void encodeColorComponents(NSCoder *coder, NSString *key, const CGFloat *
                 values[i] = fvalues[i];
         }
 
-        if (colorSpace == 1)
+        if (isSRGB)
+            result = [NSColor colorWithSRGBRed: values[0]
+                                         green: values[1]
+                                          blue: values[2]
+                                         alpha: values[3]];
+        else if (colorSpace == 1 && [keyed decodeBoolForKey: kDeviceSpaceKey])
+            result = makeConstantRGB(values);
+        else if (colorSpace == 1)
             result = [NSColor colorWithCalibratedRed: values[0]
                                                green: values[1]
                                                 blue: values[2]
@@ -411,7 +437,9 @@ static void encodeColorComponents(NSCoder *coder, NSString *key, const CGFloat *
                 values[i] = fvalues[i];
         }
 
-        if (colorSpace == 3)
+        if (colorSpace == 3 && [keyed decodeBoolForKey: kDeviceSpaceKey])
+            result = makeConstantWhite(values);
+        else if (colorSpace == 3)
             result = [NSColor colorWithCalibratedWhite: values[0]
                                                  alpha: values[1]];
         else
@@ -948,6 +976,13 @@ void NSColorInitializeDynamicSystemColors(void) {
                                                        constantRGB(0.196, 0.196, 0.196, 1.0));
     registerDynamicSystemColor(@"unemphasizedSelectedContentBackgroundColor", [NSColor colorWithSRGBRed: 0.862745f green: 0.862745f blue: 0.862745f alpha: 1.0f],
                                                                              [NSColor colorWithSRGBRed: 0.274510f green: 0.274510f blue: 0.274510f alpha: 1.0f]);
+    // The same colours under their older names, and the unemphasized selection of a source list (see NSTableRowView.m).
+    registerDynamicSystemColor(@"secondarySelectedControlColor", [NSColor colorWithSRGBRed: 0.862745f green: 0.862745f blue: 0.862745f alpha: 1.0f],
+                                                                [NSColor colorWithSRGBRed: 0.274510f green: 0.274510f blue: 0.274510f alpha: 1.0f]);
+    registerDynamicSystemColor(@"alternateSelectedControlColor", [NSColor colorWithSRGBRed: 0.0f green: 0.388235f blue: 0.882353f alpha: 1.0f],
+                                                                [NSColor colorWithSRGBRed: 0.0f green: 0.345098f blue: 0.815686f alpha: 1.0f]);
+    registerDynamicSystemColor(@"_sourceListUnemphasizedSelectionColor", [NSColor colorWithSRGBRed: 0.862745f green: 0.862745f blue: 0.862745f alpha: 1.0f],
+                                                                        [NSColor colorWithSRGBRed: 0.317647f green: 0.317647f blue: 0.317647f alpha: 1.0f]);
     registerDynamicSystemColor(@"unemphasizedSelectedTextColor", constantWhite(0.0, 1.0), constantWhite(1.0, 1.0));
     registerDynamicSystemColor(@"unemphasizedSelectedTextBackgroundColor", [NSColor colorWithSRGBRed: 0.863f green: 0.863f blue: 0.863f alpha: 1.0f],
                                                                           [NSColor colorWithSRGBRed: 0.275f green: 0.275f blue: 0.275f alpha: 1.0f]);
@@ -982,7 +1017,8 @@ void NSColorInitializeDynamicSystemColors(void) {
 static NSColor *systemCatalogColor(NSColorName name, NSColor *fallback) {
     NSColorInitializeDynamicSystemColors();
     if (NSColorGetCatalogColor(@"System", name) == nil) {
-        NSColor *color = [[NSDisplay currentDisplay] colorWithName: name];
+        NSDisplay *display = [NSDisplay currentDisplay];
+        NSColor *color = display != nil ? [display colorWithName: name] : [DarlingDisplay systemColorWithName: name];
         NSColorSetCatalogColor(@"System", name, color ? color : fallback);
     }
     return [NSColor colorWithCatalogName: @"System" colorName: name];

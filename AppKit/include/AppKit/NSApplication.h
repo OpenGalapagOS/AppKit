@@ -177,6 +177,7 @@ typedef NSString *NSAboutPanelOptionKey NS_TYPED_ENUM;
         NSMenu *_servicesMenu;
         NSMenu *_appleMenu;
         NSMenu *_helpMenu;
+        NSMenu *_dockMenuOutlet;
 
         NSImage *_applicationIconImage;
 
@@ -193,7 +194,6 @@ typedef NSString *NSAboutPanelOptionKey NS_TYPED_ENUM;
         void *_lock;
         NSMutableArray *_orderedWindows; // get rid of
         NSTimer *_attentionTimer;
-        NSApplicationPresentationOptions _presentationOptions;
         NSRemoteNotificationType _remoteNotificationTypes;
         BOOL _registeredForRemoteNotifications;
         BOOL _finishedLaunching;
