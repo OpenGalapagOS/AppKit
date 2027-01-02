@@ -48,8 +48,8 @@ def run(processor, name):
         source.write_text(f'#include "{own}"\n' if own.exists() else WRAPPED.format(UPSTREAM / name))
         library = bench.compiled(
             processor, source, folder, "-x", "objective-c", "-fobjc-exceptions", "-fno-objc-arc", "-fblocks",
-            "-fconstant-cfstrings", "-DDARLING=1", *(flag for folder in (HERE, UPSTREAM / "../Onyx2D/include", UPSTREAM / "../CoreGraphics/include")
-                                       for flag in ("-I", str(folder))),
+            "-fconstant-cfstrings", "-DDARLING=1", *(f"-I{folder}" for folder in (
+                HERE, UPSTREAM / "../Onyx2D/include", UPSTREAM / "../CoreGraphics/include")),
             f"-Wl,{bench.WORK / processor}/root{ONYX2D}", *(flag for framework in (
                 "CoreFoundation", "Foundation", "ColorSync", "CoreGraphics") for flag in ("-framework", framework)))
         return bench.Bench(processor, library, folder).run()

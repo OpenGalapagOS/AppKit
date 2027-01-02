@@ -1,6 +1,11 @@
 # The programs of upstream's in tests/ that programs_test.py runs. What the others look at is not built yet:
 # text, files of pictures, windows and events. Those with "cost" in the name measure time, which the bench is no
 # place for. A processor after the name is the only one it runs on, because the other one is too slow here.
+# The slow ones are first, so that they run beside the others.
+coregraphics-path-clipper-host.c x86_64
+coregraphics-pdf-form-limits.m x86_64
+onyx2d-shading-clip-path-leak.c x86_64
+onyx2d-bitmap-context-null-data-leak.c x86_64
 cg-blend-source-atop-8bit.c
 cg-color-conversion-info.c
 cg-context-convert-rect.c
@@ -58,7 +63,6 @@ coregraphics-image-wide-formats.c
 coregraphics-layer-bitmap-context.c
 coregraphics-named-color-spaces.c
 coregraphics-path-boolean.m
-coregraphics-path-clipper-host.c x86_64
 coregraphics-path-element-counts.c
 coregraphics-path-is-rect.c
 coregraphics-path-moves.c
@@ -88,7 +92,6 @@ coregraphics-pdf-encryption.c
 coregraphics-pdf-extgstate-smask.c
 coregraphics-pdf-flate-predictors.c
 coregraphics-pdf-form-group-and-shading.c
-coregraphics-pdf-form-limits.m x86_64
 coregraphics-pdf-object-type.m
 coregraphics-pdf-outline.m
 coregraphics-pdf-page-boxes.c
@@ -113,7 +116,6 @@ coregraphics-shading-alpha.c
 coregraphics-srgb-color.m
 coregraphics-tone-mapping-draw.c
 coregraphics-transparency-layer-opaque-surface.c
-onyx2d-bitmap-context-null-data-leak.c
 onyx2d-copy-bits.c
 onyx2d-curve-segments-follow-size.c
 onyx2d-dash-extent.c
@@ -126,6 +128,5 @@ onyx2d-path-clip.m
 onyx2d-pdf-xref-duplicates.m
 onyx2d-quirk-fill-non-finite-coordinate.c
 onyx2d-quirk-path-non-finite-point.c
-onyx2d-shading-clip-path-leak.c
 onyx2d-stroke-curves-covered.c
 onyx2d-surface-demand-zero.m

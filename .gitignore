@@ -7,3 +7,4 @@ system
 
 formatting/llvm
 .scratch/
+__pycache__/

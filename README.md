@@ -9,8 +9,12 @@
 > says its own.
 >
 > Files of upstream's that are under GPL-3.0 are not here.
-> [`excluded.txt`](.github/scripts/sync/excluded.txt) lists them. They are to be written anew, and until
-> then this does not build as a whole.
+> [`excluded.txt`](.github/scripts/sync/excluded.txt) lists them. They are written anew one after the
+> other, and until then this does not build as a whole.
+>
+> `uv run --no-project python build.py check` builds what is ready for x86_64 and arm64 on Linux, over
+> [Foundation](https://github.com/OpenGalapagOS/Foundation), and draws with it. That is ColorSync, Onyx2D
+> and CoreGraphics so far, without text. [`tools/drawing.py`](tools/drawing.py) says what is left out.
 >
 > What follows is upstream's own README. [한국어](docs/locales/README_ko.md)
 >

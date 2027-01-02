@@ -73,7 +73,8 @@ static void written_and_read(void)
         CHECK(fields.location != NSNotFound);
         CHECK([data rangeOfData: [NSData dataWithBytes: "Darwin" length: 7] options: 0
                           range: NSMakeRange(0, data.length)].location > fields.location);
-        O2ImageSource *source = [O2ImageSource newImageSourceWithDataProvider: (O2DataProvider *) provider options: NULL];
+        O2ImageSource *source =
+            [O2ImageSource newImageSourceWithDataProvider: (O2DataProvider *) provider options: NULL];
         NSDictionary *read = [(NSDictionary *) [source copyPropertiesAtIndex: 0 options: NULL] autorelease];
         CHECK([read[@"PixelWidth"] intValue] == 24);
         if ([type hasSuffix: @"png"])
@@ -85,7 +86,8 @@ static void written_and_read(void)
 
 static void directories(void)
 {
-    NSArray *entries = @[ [O2TIFFEntry rationalEntryWithTag: 282 value: 72.5], [O2TIFFEntry shortEntryWithTag: 274 value: 3],
+    NSArray *entries = @[ [O2TIFFEntry rationalEntryWithTag: 282 value: 72.5],
+                          [O2TIFFEntry shortEntryWithTag: 274 value: 3],
                           [O2TIFFEntry stringEntryWithTag: 315 value: @"ab"] ];
     NSData *data = O2TIFFDirectoryData(entries, 8, 0x01020304);
     static const unsigned char wanted[] = {
@@ -101,7 +103,8 @@ static void directories(void)
     uint16_t unit = 9;
     CHECK(!O2ImageMetadataResolution(@{}, YES, &x, &y, &unit) && x == 1 && y == 2 && unit == 9);
     NSDictionary *metric = @{@"{TIFF}" : @{@"XResolution" : @100, @"YResolution" : @200, @"ResolutionUnit" : @3}};
-    CHECK(O2ImageMetadataResolution(metric, YES, &x, &y, &unit) && fabs(x - 254) < 1e-9 && fabs(y - 508) < 1e-9 && unit == 2);
+    CHECK(O2ImageMetadataResolution(metric, YES, &x, &y, &unit));
+    CHECK(fabs(x - 254) < 1e-9 && fabs(y - 508) < 1e-9 && unit == 2);
     CHECK(O2ImageMetadataResolution(metric, NO, &x, &y, &unit) && x == 100 && y == 200 && unit == 3);
     CHECK(O2ImageMetadataExifData(@{}, 1, 1) == nil);
 }
