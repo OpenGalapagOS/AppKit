@@ -6,3 +6,5 @@ system
 .DS_Store
 
 formatting/llvm
+.scratch/
+__pycache__/

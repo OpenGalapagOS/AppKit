@@ -9,6 +9,7 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
+#include <CoreFoundation/CoreFoundation.h>
 #import <CoreGraphics/CGAffineTransform.h>
 #import <CoreGraphics/CGBitmapContext.h>
 #import <CoreGraphics/CGColor.h>
@@ -22,7 +23,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #import <CoreGraphics/CGDirectPalette.h>
 #import <CoreGraphics/CGDisplayFade.h>
 #import <CoreGraphics/CGDisplayConfiguration.h>
+#if __has_include(<CoreGraphics/CGDisplayStream.h>)
 #import <CoreGraphics/CGDisplayStream.h>
+#endif
 #import <CoreGraphics/CGFont.h>
 #import <CoreGraphics/CGFunction.h>
 #import <CoreGraphics/CGGeometry.h>
@@ -47,9 +50,15 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #import <CoreGraphics/CGWindow.h>
 #import <CoreGraphics/CGRemoteOperation.h>
 
+#if __has_include(<CoreGraphics/CGEvent.h>)
 #include <CoreGraphics/CGEvent.h>
+#endif
+#if __has_include(<CoreGraphics/CGEventSource.h>)
 #include <CoreGraphics/CGEventSource.h>
+#endif
 #include <CoreGraphics/CGPDFContext.h>
+#if __has_include(<CoreGraphics/CGSession.h>)
 #include <CoreGraphics/CGSession.h>
+#endif
 
 #endif /* COREGRAPHICS_H */

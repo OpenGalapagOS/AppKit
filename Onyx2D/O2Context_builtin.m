@@ -188,15 +188,30 @@ static void O2RasterizerFreeEdgesFrom(O2Context_builtin *self, int start) {
     O2GStateSetDeviceSpaceCTM(O2ContextCurrentGState(self), flip);
 }
 
+// What is drawn into it is laid over the context afterwards, so it has alpha also where the context's own surface
+// has none. A gray surface cannot have any, and what goes onto one is drawn in red, green and blue that are the same.
 - (O2Surface *) createSurfaceWithWidth: (size_t) width height: (size_t) height {
-    return [[[self surfaceClass] alloc]
-               initWithBytes: NULL
-                       width: width
-                      height: height
-            bitsPerComponent: O2ImageGetBitsPerComponent(_surface)
-                 bytesPerRow: 0
-                  colorSpace: O2ImageGetColorSpace(_surface)
-                  bitmapInfo: O2ImageGetBitmapInfo(_surface)];
+    O2BitmapInfo bitmapInfo = O2ImageGetBitmapInfo(_surface);
+    O2BitmapInfo alphaInfo = bitmapInfo & kO2BitmapAlphaInfoMask;
+    O2ColorSpaceRef space = O2ColorSpaceRetain(O2ImageGetColorSpace(_surface));
+
+    if (alphaInfo == kO2ImageAlphaNoneSkipFirst || alphaInfo == kO2ImageAlphaNone)
+        bitmapInfo = (bitmapInfo & ~kO2BitmapAlphaInfoMask) | kO2ImageAlphaPremultipliedFirst;
+    else if (alphaInfo == kO2ImageAlphaNoneSkipLast)
+        bitmapInfo = (bitmapInfo & ~kO2BitmapAlphaInfoMask) | kO2ImageAlphaPremultipliedLast;
+    if (O2ColorSpaceGetModel(space) == kO2ColorSpaceModelMonochrome) {
+        O2ColorSpaceRelease(space);
+        space = O2ColorSpaceCreateDeviceRGB();
+    }
+    O2Surface *surface = [[[self surfaceClass] alloc] initWithBytes: NULL
+                                                              width: width
+                                                             height: height
+                                                   bitsPerComponent: O2ImageGetBitsPerComponent(_surface)
+                                                        bytesPerRow: 0
+                                                         colorSpace: space
+                                                         bitmapInfo: bitmapInfo];
+    O2ColorSpaceRelease(space);
+    return surface;
 }
 
 - (O2Size) size {
@@ -206,23 +221,7 @@ static void O2RasterizerFreeEdgesFrom(O2Context_builtin *self, int start) {
 - (O2ContextRef) createCompatibleContextWithSize: (O2Size) size
                                           unused: (NSDictionary *) unused
 {
-    // A layer (a transparency layer, a CGLayer) holds content that is composited onto the context
-    // afterwards, so it needs an alpha channel even where the context's own surface has none.
-    O2BitmapInfo bitmapInfo = O2ImageGetBitmapInfo(_surface);
-    O2BitmapInfo alphaInfo = bitmapInfo & kO2BitmapAlphaInfoMask;
-
-    if (alphaInfo == kO2ImageAlphaNoneSkipFirst || alphaInfo == kO2ImageAlphaNone)
-        bitmapInfo = (bitmapInfo & ~kO2BitmapAlphaInfoMask) | kO2ImageAlphaPremultipliedFirst;
-    else if (alphaInfo == kO2ImageAlphaNoneSkipLast)
-        bitmapInfo = (bitmapInfo & ~kO2BitmapAlphaInfoMask) | kO2ImageAlphaPremultipliedLast;
-
-    O2Surface *surface = [[[self surfaceClass] alloc] initWithBytes: NULL
-                                                              width: ceil(size.width)
-                                                             height: ceil(size.height)
-                                                   bitsPerComponent: O2ImageGetBitsPerComponent(_surface)
-                                                        bytesPerRow: 0
-                                                         colorSpace: O2ImageGetColorSpace(_surface)
-                                                         bitmapInfo: bitmapInfo];
+    O2Surface *surface = [self createSurfaceWithWidth: ceil(size.width) height: ceil(size.height)];
     O2ContextRef result = [[[self class] alloc] initWithSurface: surface
                                                         flipped: NO];
     [surface release];
@@ -1799,6 +1798,15 @@ ONYX2D_STATIC O2ImageRef createImageInSurfaceSpace(O2Context_builtin *self,
 - (void) drawLayer: (O2LayerRef) layer inRect: (O2Rect) rect {
     O2ImageRef image = O2LayerGetSurface(layer);
 
+    // What was drawn for a gray surface (see createSurfaceWithWidth:height:) has that surface's gray, not sRGB's.
+    if (O2ColorSpaceGetModel(O2ImageGetColorSpace(_surface)) == kO2ColorSpaceModelMonochrome &&
+        O2ColorSpaceGetName(O2ImageGetColorSpace(image)) == NULL) {
+        BOOL shadow = [self beginShadowGroup];
+        [self drawImageAsIs: image inRect: rect];
+        if (shadow)
+            [self endTransparencyLayer];
+        return;
+    }
     [self drawImage: image inRect: rect];
 }
 

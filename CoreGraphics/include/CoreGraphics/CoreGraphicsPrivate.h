@@ -1,10 +1,16 @@
 #ifndef COREGRAPHICSPRIVATE_H
 #define COREGRAPHICSPRIVATE_H
 #include <CoreGraphics/CoreGraphics.h>
+#include <CoreGraphics/CGEventTypes.h>
+#include <CoreGraphics/CGSIdentifiers.h>
+#if __has_include(<IOKit/hidsystem/IOLLEvent.h>)
 #include <IOKit/hidsystem/IOLLEvent.h>
+#endif
 #include <CoreFoundation/CoreFoundation.h>
 #include <mach/mach_types.h>
+#if __has_include(<CoreGraphics/CGSServerSPI.h>)
 #include <CoreGraphics/CGSServerSPI.h>
+#endif
 
 __BEGIN_DECLS
 
@@ -242,6 +248,8 @@ typedef uint16_t CGSEventRecordVersion;
 typedef unsigned long CGSEventType;
 typedef uint64_t CGSEventRecordTime;  /* nanosecond timer */
 typedef unsigned long CGSEventFlag;
+// the data of a record is the HID system's
+#if __has_include(<IOKit/hidsystem/IOLLEvent.h>)
 typedef NXEventData CGSEventRecordData;
 
 struct _CGSEventRecord
@@ -258,6 +266,7 @@ struct _CGSEventRecord
 	CGSConnectionID connection;	/* connection the event came from */
 	CGSEventRecordData data;	/* type-dependent data: 40 bytes */
 };
+#endif
 typedef struct _CGSEventRecord CGSEventRecord;
 typedef CGSEventRecord *CGSEventRecordPtr;
 
@@ -1053,7 +1062,9 @@ extern CGError CGSReleaseRegion(const CGSRegionRef region);
 
 __END_DECLS
 
+#if __has_include(<CoreGraphics/CGContextDelegatePrivate.h>)
 #include <CoreGraphics/CGContextDelegatePrivate.h>
+#endif
 #include <CoreGraphics/CGStylePrivate.h>
 
 __BEGIN_DECLS
