@@ -1,11 +1,12 @@
-# The programs of upstream's in tests/ that programs_test.py runs. What the others look at is not built yet:
-# text, files of pictures, windows and events. Those with "cost" in the name measure time, which the bench is no
-# place for. A processor after the name is the only one it runs on, because the other one is too slow here.
-# The slow ones are first, so that they run beside the others.
+# The programs of upstream's in tests/ that programs_test.py runs. What the others look at is not built yet (files
+# of pictures, windows, events, emoji), or they ask for a file by an argument. Those with "cost" in the name measure
+# time, which the bench is no place for. A processor after the name is the only one it runs on, because the other one
+# is too slow here. The slow ones are first, so that they run beside the others.
 coregraphics-path-clipper-host.c x86_64
 coregraphics-pdf-form-limits.m x86_64
 onyx2d-shading-clip-path-leak.c x86_64
 onyx2d-bitmap-context-null-data-leak.c x86_64
+cg-blend-source-atop-8bit-text-clip.c
 cg-blend-source-atop-8bit.c
 cg-color-conversion-info.c
 cg-context-convert-rect.c
@@ -16,6 +17,7 @@ cg-image-create-with-mask.c
 cg-input-state.c
 cg-negative-line-width.c
 coregraphics-bitmap-context-null.c
+coregraphics-cgfont-type-id.m
 coregraphics-cgimage-has-alpha.m
 coregraphics-cgimage-private-accessors.m
 coregraphics-clip-to-rects.c
@@ -34,6 +36,7 @@ coregraphics-colorspace-property-list.c
 coregraphics-colorspace-wide-gamut.c
 coregraphics-context-clip-bounding-box.c
 coregraphics-context-clip-to-mask.c
+coregraphics-context-font-smoothing-getters.c
 coregraphics-context-null-color.c
 coregraphics-context-path-space.c
 coregraphics-context-shadow-paint.c
@@ -46,9 +49,17 @@ coregraphics-data-provider-sequential.c
 coregraphics-draw-image-scaling-exact.c
 coregraphics-ellipse-points.c
 coregraphics-extended-color-spaces.c
+coregraphics-font-first-use-threads.m
+coregraphics-font-glyph-bboxes.c
+coregraphics-font-private-glyph-calls.c
+coregraphics-font-quantum-zero.c
+coregraphics-font-rendering-style-roundtrip.c
 coregraphics-global-alpha-image.c
+coregraphics-glyph-origin-row.c
+coregraphics-glyphs-at-positions.m
 coregraphics-gradient-color-spaces.m
 coregraphics-gradient.c
+coregraphics-gstate-lifetime.m x86_64
 coregraphics-hdr-queries.c
 coregraphics-header-hygiene.m
 coregraphics-image-1bit-gray.c
@@ -61,7 +72,9 @@ coregraphics-image-provider.c
 coregraphics-image-rgb24.c
 coregraphics-image-wide-formats.c
 coregraphics-layer-bitmap-context.c
+coregraphics-layer-type-id.c
 coregraphics-named-color-spaces.c
+coregraphics-parser-font.c
 coregraphics-path-boolean.m
 coregraphics-path-element-counts.c
 coregraphics-path-is-rect.c
@@ -72,6 +85,7 @@ coregraphics-path-stroker.m
 coregraphics-pdf-array-stream-dictionary.m
 coregraphics-pdf-broken-file.m
 coregraphics-pdf-catalog-and-id.c
+coregraphics-pdf-cid-font.c
 coregraphics-pdf-color-constants.c
 coregraphics-pdf-content-stream.c
 coregraphics-pdf-context-author-creator.m
@@ -91,6 +105,7 @@ coregraphics-pdf-draw-with-annotations.c
 coregraphics-pdf-encryption.c
 coregraphics-pdf-extgstate-smask.c
 coregraphics-pdf-flate-predictors.c
+coregraphics-pdf-font-name.m
 coregraphics-pdf-form-group-and-shading.c
 coregraphics-pdf-object-type.m
 coregraphics-pdf-outline.m
@@ -104,6 +119,7 @@ coregraphics-pdf-page-state.c
 coregraphics-pdf-scanner.m
 coregraphics-pdf-stitching-stream-function.c
 coregraphics-pdf-string-text.m
+coregraphics-pdf-text-scan.m
 coregraphics-pdf-version-and-printing.m
 coregraphics-pdf-xref-streams.c
 coregraphics-private-context-functions.c
@@ -116,10 +132,90 @@ coregraphics-shading-alpha.c
 coregraphics-srgb-color.m
 coregraphics-tone-mapping-draw.c
 coregraphics-transparency-layer-opaque-surface.c
+coretext-adaptive-image-glyph.m
+coretext-attribute-constants.c
+coretext-cjk-fallback-language.c
+coretext-color-font-fallback.c
+coretext-color-glyphs.m
+coretext-copy-image-for-glyph.c
+coretext-default-weights.c
+coretext-draw-glyphs-state.m
+coretext-draw-glyphs-with-advances.c
+coretext-font-book-names.m
+coretext-font-collection-copy-attribute.m
+coretext-font-collection-extras.c
+coretext-font-collection-matching-options.m
+coretext-font-compare.m
+coretext-font-concurrent-advances.m
+coretext-font-default-cascade-list.c
+coretext-font-descriptor-copies.c
+coretext-font-descriptor-language-attribute.c
+coretext-font-descriptor-matching-with-options.c
+coretext-font-descriptor-names.m
+coretext-font-feature-settings.c
+coretext-font-for-string.c
+coretext-font-for-uncovered-text.c
+coretext-font-manager-available-urls.m
+coretext-font-manager-bundle-identifier.c
+coretext-font-manager-system-visible-fonts.m
+coretext-font-max-advance.m
+coretext-font-name-collection-face.c
+coretext-font-nsfont-messages.m
+coretext-font-smoothing-grey.c
+coretext-frame-alignment.m
+coretext-frame-layout.m
+coretext-glyph-mapping.c
+coretext-glyph-path.c
+coretext-has-feature-setting.c
+coretext-has-table-and-supported-font.c
+coretext-integer-line-metrics.c
+coretext-line-bidi.m
+coretext-line-caret-offsets.m
+coretext-line-index-empty.m
+coretext-line-justification.m
+coretext-line-kerning.m
+coretext-line-position.m
+coretext-line-runs.m
+coretext-line-trailing-whitespace.m
+coretext-line-truncation.m
+coretext-manager-enable-font-descriptors.m
+coretext-manager-font-scope.m
+coretext-manager-register-font-urls.m
+coretext-manager-register-graphics-font.m
+coretext-manager-unregister-font-urls.m
+coretext-manager-unregister-fonts-for-url.m
+coretext-matching-typesetter-constants.c
+coretext-missing-string-constants.c
+coretext-opentype-feature-keys.c
+coretext-paragraph-style.m
+coretext-public-attribute-names.c
+coretext-regular-usage.c
+coretext-run-delegate.c
+coretext-run-draw-decorations.m
+coretext-run-foreground-color.m
+coretext-sample-strings.m
+coretext-spi-constants.c
+coretext-spi-lines.c
+coretext-standard-family-widths.m
+coretext-standard-postscript-names.m
+coretext-swap-line-break-epsilon.m
+coretext-swiftui-font-spis.m
+coretext-swiftui-text-style-width-constants.m
+coretext-system-font-descriptor.c
+coretext-system-font-name-for-weight.m
+coretext-system-font-own-names.m
+coretext-system-font-release.m
+coretext-system-ui-font-descriptor.m
+coretext-typesetter-break.m
+coretext-typesetter-range.m
+coretext-ui-fonts.c
+coretext-unsummed-advances.m
+coretext-value-equality.m
 onyx2d-copy-bits.c
 onyx2d-curve-segments-follow-size.c
 onyx2d-dash-extent.c
 onyx2d-fill-huge-coordinates.c
+onyx2d-glyph-cache.m
 onyx2d-image-pixel-copy.c
 onyx2d-inline-image.m
 onyx2d-lazy-rasterizer-buffers.c
@@ -130,3 +226,5 @@ onyx2d-quirk-fill-non-finite-coordinate.c
 onyx2d-quirk-path-non-finite-point.c
 onyx2d-stroke-curves-covered.c
 onyx2d-surface-demand-zero.m
+onyx2d-transparency-layer-device-transform.m
+onyx2d-zero-copy-data-and-glyph-cache.m

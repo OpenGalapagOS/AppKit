@@ -237,7 +237,7 @@ long O2FontFaceCountOfData(const void *bytes, size_t length) {
 
 #endif
 
-#ifdef DARLING
+#if defined(DARLING) && !defined(GALAPAGOS)
 // FreeType and fontconfig are host libraries: they take and report host
 // paths, while guest code sees the host file system under the vchroot's exit
 // directory and its own root at the prefix. libsystem_kernel resolves guest
@@ -300,8 +300,16 @@ static NSString *writtenHostPathFromGuestPath(NSString *path) {
     return [[NSString stringWithUTF8String: prefix] stringByAppendingString: path];
 }
 #else
+// There is one file system here. The links among the folders are followed, also to a file that is not there, so that
+// a file has one path.
 static NSString *hostPathFromGuestPath(NSString *path) {
-    return path;
+    char real[PATH_MAX];
+
+    if (path == nil || realpath([path fileSystemRepresentation], real) != NULL)
+        return path == nil ? nil : [NSString stringWithUTF8String: real];
+    if (realpath([[path stringByDeletingLastPathComponent] fileSystemRepresentation], real) == NULL)
+        return path;
+    return [[NSString stringWithUTF8String: real] stringByAppendingPathComponent: [path lastPathComponent]];
 }
 
 static NSString *guestPathFromHostPath(const char *path) {
@@ -357,7 +365,7 @@ static void addAppFontsListedUnderKey(FcConfig *config, NSString *key, NSMutable
     }
 }
 
-#ifdef DARLING
+#if defined(DARLING) && !defined(GALAPAGOS)
 // fontconfig runs on the host: it expands "~" and the XDG cache directory
 // from a HOME that names the guest's home directory, which does not exist on
 // the host, and the system cache directory is not writable by a user. With no
@@ -418,7 +426,7 @@ static void addBundleFonts(FcConfig *config) {
 
 static FcConfig *createFontConfig(void) {
     FcConfig *fontConfig;
-#ifdef DARLING
+#if defined(DARLING) && !defined(GALAPAGOS)
     fontConfig = FcInitLoadConfig();
     if (fontConfig != NULL) {
         addPrefixCacheDirectory(fontConfig);
@@ -534,7 +542,7 @@ static NSString *fontFileKey(NSString *path) {
 static void rebuildAppFonts(void) {
     FcConfig *config = O2FontSharedFontConfig();
     FcConfigAppFontClear(config);
-#ifdef DARLING
+#if defined(DARLING) && !defined(GALAPAGOS)
     addSystemFontDirectory(config);
 #endif
     addBundleFonts(config);
@@ -865,14 +873,19 @@ static BOOL faceSupportsLanguages(FcPattern *pattern, NSArray *languages) {
 // The system font is Inter, installed with Darling: variable fonts with a weight and an optical size axis, whose named
 // instances are the faces. They are not in the fontconfig configuration, so they are in no list of fonts. When the files
 // are missing, the system font is fontconfig's default sans serif face.
-#define SYSTEM_FONT_DIRECTORY "/usr/share/darling/fonts/Inter/"
+#ifdef GALAPAGOS
+// The same files under the system's own names for them, in a folder that no list of fonts looks into
+#define SYSTEM_FONT_FILE "/System/Library/Fonts/.System/SystemFont"
+#else
+#define SYSTEM_FONT_FILE "/usr/share/darling/fonts/Inter/InterVariable"
+#endif
 #define SYSTEM_FONT_FAMILY @".AppleSystemUIFont"
 
 // The faces, described as copyInstalledFaces() describes a face, with its FreeType face index in addition.
 static NSArray *systemFaces(void) {
     static NSArray *faces = nil;
-    static const char *const files[] = {SYSTEM_FONT_DIRECTORY "InterVariable.ttf",
-                                        SYSTEM_FONT_DIRECTORY "InterVariable-Italic.ttf"};
+    static const char *const files[] = {SYSTEM_FONT_FILE ".ttf",
+                                        SYSTEM_FONT_FILE "-Italic.ttf"};
     // The named instances of each file, in the file's order.
     static const int weights[] = {FC_WEIGHT_THIN,     FC_WEIGHT_EXTRALIGHT, FC_WEIGHT_LIGHT,
                                   FC_WEIGHT_REGULAR,  FC_WEIGHT_MEDIUM,     FC_WEIGHT_SEMIBOLD,
@@ -1501,6 +1514,29 @@ static O2Font_freetype *copyCoveringFont(FT_Face face, NSString *sourcePath,
     return font;
 }
 
+// The weight class of a face: for a variable font the one it is set to, else what the font says of itself.
+static double weightClassOfFace(FT_Face face) {
+    FT_MM_Var *axes = NULL;
+    double weight = 0;
+    if (FT_HAS_MULTIPLE_MASTERS(face) && FT_Get_MM_Var(face, &axes) == 0) {
+        FT_Fixed *settings = calloc(axes->num_axis, sizeof(*settings));
+        if (settings != NULL && FT_Get_Var_Design_Coordinates(face, axes->num_axis, settings) == 0) {
+            for (FT_UInt i = 0; i < axes->num_axis; i++) {
+                if (axes->axis[i].tag == FT_MAKE_TAG('w', 'g', 'h', 't'))
+                    weight = settings[i] / 65536.0;
+            }
+        }
+        free(settings);
+        FT_Done_MM_Var(face->glyph->library, axes);
+    }
+    TT_OS2 *os2 = FT_Get_Sfnt_Table(face, FT_SFNT_OS2);
+    if (weight <= 0 && os2 != NULL)
+        weight = os2->usWeightClass;
+    if (weight < 100)
+        weight = face->style_flags & FT_STYLE_FLAG_BOLD ? 700 : 400;
+    return weight;
+}
+
 O2FontRef O2FontCreateWithCodePointCoverage(const uint32_t *codePoints,
                                            size_t count, FT_Face baseFace,
                                            const char *language, bool emoji) {
@@ -1532,15 +1568,14 @@ O2FontRef O2FontCreateWithCodePointCoverage(const uint32_t *codePoints,
         return nil;
     }
 
+    double baseWeight = baseFace != NULL ? weightClassOfFace(baseFace) : 400;
     // Coverage is mandatory below; these properties rank suitable substitutes.
     // Do not add the base file/index: that would pin selection to the old face.
     if (baseFace != NULL) {
         if (baseFace->family_name != NULL)
             added = FcPatternAddString(pattern, FC_FAMILY,
                     (const FcChar8 *)baseFace->family_name);
-        added = added && FcPatternAddInteger(pattern, FC_WEIGHT,
-                baseFace->style_flags & FT_STYLE_FLAG_BOLD
-                        ? FC_WEIGHT_BOLD : FC_WEIGHT_REGULAR);
+        added = added && FcPatternAddDouble(pattern, FC_WEIGHT, FcWeightFromOpenTypeDouble(baseWeight));
         added = added && FcPatternAddInteger(pattern, FC_SLANT,
                 baseFace->style_flags & FT_STYLE_FLAG_ITALIC
                         ? FC_SLANT_ITALIC : FC_SLANT_ROMAN);
@@ -1561,9 +1596,9 @@ O2FontRef O2FontCreateWithCodePointCoverage(const uint32_t *codePoints,
     // The answer to a query is kept: sorting every installed font, and opening
     // faces until one covers the text, took milliseconds for each text with a
     // character its font lacks, every time the text was laid out.
-    NSMutableString *query = [NSMutableString stringWithFormat: @"%d|%s|%d|%d|%d|%s|", emoji,
+    NSMutableString *query = [NSMutableString stringWithFormat: @"%d|%s|%g|%d|%d|%s|", emoji,
             baseFace != NULL && baseFace->family_name != NULL ? baseFace->family_name : "",
-            baseFace != NULL && (baseFace->style_flags & FT_STYLE_FLAG_BOLD) != 0,
+            baseWeight,
             baseFace != NULL && (baseFace->style_flags & FT_STYLE_FLAG_ITALIC) != 0,
             baseFace != NULL && FT_IS_FIXED_WIDTH(baseFace),
             hasLanguage ? fcLanguage : ""];

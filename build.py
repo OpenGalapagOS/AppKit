@@ -30,7 +30,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 STAGES = ("fetch", "build", "check")
-SOURCES = "freetype libpng libjpeg-turbo".split()
+SOURCES = "freetype harfbuzz libpng libjpeg-turbo google-fonts noto-cjk".split()
 
 
 def settings():

@@ -21,7 +21,11 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <CoreText/CTFontDescriptor.h>
 #import <CoreText/CTParagraphStyle.h>
 #import <CoreText/CoreTextExport.h>
+#if __has_include(<ATS/ATS.h>)
 #import <ATS/ATS.h>
+#else
+typedef UInt32 ATSFontRef;
+#endif
 
 #ifdef __OBJC__
 // A Core Text adaptive image provider supplies an image for a proposed layout size.

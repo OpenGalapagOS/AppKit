@@ -16,10 +16,13 @@ import macho
 from builder import Builder, Unit
 
 PUBLIC, PRIVATE = "/System/Library/Frameworks", "/System/Library/PrivateFrameworks"
-FOLDERS = {"ColorSync": PUBLIC, "CoreGraphics": PUBLIC, "Onyx2D": PRIVATE}
+FOLDERS = {"ColorSync": PUBLIC, "CoreGraphics": PUBLIC, "CoreText": PUBLIC, "Onyx2D": PRIVATE}
 # The libraries only Onyx2D and CoreText call, in the folder of Onyx2D so that no program finds them.
 INSIDE = f"{PRIVATE}/Onyx2D.framework/Versions/A/Resources"
-FREETYPE, PNG, JPEG = (f"{INSIDE}/lib{name}.dylib" for name in ("FreeType", "PNG", "JPEG"))
+FREETYPE, PNG, JPEG, HARFBUZZ = (f"{INSIDE}/lib{name}.dylib" for name in ("FreeType", "PNG", "JPEG", "HarfBuzz"))
+INSTALLED_FONTS = "/System/Library/Fonts"
+# Three that are as wide as Helvetica, Times and Courier, and one for code
+FONTS = ("arimo", "tinos", "cousine", "jetbrainsmono")
 
 FREETYPE_UNITS = """base/ftsystem base/ftinit base/ftdebug base/ftbase base/ftbbox base/ftbitmap base/ftglyph
     base/ftmm base/ftstroke base/ftsynth base/fttype1 base/ftfstype base/ftgasp base/ftpatent autofit/autofit
@@ -34,19 +37,24 @@ FREETYPE_MODULES = """FT_Module_Class:autofit_module_class FT_Driver_ClassRec:tt
 PNG_UNITS = "png pngerror pngget pngmem pngpread pngread pngrio pngrtran pngrutil pngset pngtrans pngwio pngwrite " \
             "pngwtran pngwutil".split()
 
-# Onyx2D without what draws text (it is G6.2's) and without what reads the files of these kinds, for which a
+# Onyx2D without what reads the files of these kinds, for which a
 # reader is looked up by name and simply not found.
 LEFT_OUT = {
-    "Onyx2D": "O2Font_freetype O2Context_builtin_FT O2Font_ttf O2Decoder_TIFF O2ImageSource_TIFF "
-              "O2TIFFImageDirectory O2ImageSource_GIF O2PDFSecurity".split(),
+    "Onyx2D": "O2Font_ttf O2Decoder_TIFF O2ImageSource_TIFF O2TIFFImageDirectory O2ImageSource_GIF "
+              "O2PDFSecurity".split(),
 }
 COREGRAPHICS = """CGAffineTransform CGBitmapContext CGBitmapContextSPI CGColor CGColorConversionInfo CGColorSpace
-    CGColorTransform CGContext CGDataConsumer CGDataProvider CGDisplayList CGFunction CGGeometry CGGradient CGImage CGLayer CGPath
+    CGColorTransform CGContext CGDataConsumer CGDataProvider CGDisplayList CGFont CGFunction CGGeometry CGGradient CGImage CGLayer CGPath
     CGPathClipper CGPattern CGPDFArray CGPDFContentStream CGPDFContext CGPDFDictionary CGPDFDocument CGPDFObject
     CGPDFOperatorTable CGPDFPage CGPDFScanner CGPDFStream CGPDFString CGShading""".split()
+# CoreText without two classes: one of AppKit's, and one that only CoreText's own callers in macOS know
+CORETEXT = """CTAdaptiveImageGlyph CTFont CTGlyphInfo CTParagraphStyle CTTextTab CTStringATtributes CTFontCollection
+    CTFontDescriptor CTFontManager CTSPIConstants CTFontSPIFailLoud KTFontSuitcase CTFrame CTFrameSetter CTLine CTRun
+    CTRunDelegate CTTypesetter KTShaper KTFontFeatures KTFont KTFont_FT constants CTFontSampleString
+    CTNotImplemented CTUnimplemented""".split()
 # Headers that are for the system's own parts
-HIDDEN = re.compile(r"Private|^CGS[A-Z]|^CGSub|^CGLPixel|^Darling|\+|^CoreText$|^CGDisplayList$")
-FLAGS = """-Os -std=gnu11 -fblocks -fno-common -fobjc-exceptions -fno-objc-arc -DDARLING=1 -include math.h
+HIDDEN = re.compile(r"Private|^KT|^SFNT|^CGS[A-Z]|^CGSub|^CGLPixel|^Darling|\+|^CGDisplayList$")
+FLAGS = """-Os -std=gnu11 -fblocks -fno-common -fobjc-exceptions -fno-objc-arc -DDARLING=1 -DGALAPAGOS=1 -include math.h
     -include stdlib.h -include CoreFoundation/CoreFoundation.h -include Foundation/Foundation.h""".split()
 
 
@@ -82,7 +90,7 @@ class Drawing:
         return folder
 
     def headers(self):
-        for name in ("ColorSync", "CoreGraphics"):
+        for name in ("ColorSync", "CoreGraphics", "CoreText"):
             into = self.place(self.b.sdk, name)
             for path in sorted((self.here / name / f"include/{name}").glob("*.h")):
                 folder = into / ("PrivateHeaders" if HIDDEN.search(path.stem) else "Headers")
@@ -100,9 +108,11 @@ class Drawing:
             "FT_USE_MODULE( {}, {} )\n".format(*one.split(":")) for one in FREETYPE_MODULES))
         objects = self.b.compile("FreeType", [Unit(source / f"src/{name}.c", []) for name in FREETYPE_UNITS], [
             *"-O2 -std=gnu11 -fno-common -DFT2_BUILD_LIBRARY -DFT_CONFIG_OPTION_SYSTEM_ZLIB".split(),
+            # Pictures of letters, as fonts of emoji have them, are PNG files.
+            "-DFT_CONFIG_OPTION_USE_PNG", f"-I{self.src}/libpng", f"-I{self.made('png')}",
             f'-DFT_CONFIG_MODULES_H="{made}/modules.h"', f"-I{source}/include"])
         self.b.dylib("FreeType", objects, self.b.root, FREETYPE,
-                     [*self.system, str(self.b.root / "usr/lib/libz.1.dylib")])
+                     [*self.system, *(str(self.b.root / path[1:]) for path in (PNG, "/usr/lib/libz.1.dylib"))])
 
     def libpng(self):
         source, made = self.src / "libpng", self.made("png")
@@ -136,6 +146,13 @@ class Drawing:
             *"-O3 -std=gnu11 -fno-common".split(), f"-I{made}", f"-I{source}/src"])
         self.b.dylib("JPEG", objects, self.b.root, JPEG, self.system)
 
+    def harfbuzz(self):
+        source = self.src / "harfbuzz/src"
+        objects = self.b.compile("HarfBuzz", [Unit(source / "harfbuzz.cc", [])], [
+            *"-O2 -std=c++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-common -DHAVE_PTHREAD=1".split(),
+            "-DHB_NO_LEGACY=1", f"-I{source}"])
+        self.b.dylib("HarfBuzz", objects, self.b.root, HARFBUZZ, self.system)
+
     def colorsync(self):
         # The layer below Onyx2D, and both write profiles: what does it is in each.
         shared = [self.here / f"Onyx2D/{name}.m" for name in ("O2ColorConversion", "O2ColorICC")]
@@ -155,7 +172,7 @@ class Drawing:
     def onyx2d(self):
         units = [Unit(path, []) for path in sorted((self.here / "Onyx2D").glob("*.m"))
                  if path.stem not in LEFT_OUT["Onyx2D"]]
-        units.append(Unit(self.here / "compat/O2Font_none.m", []))
+        units.append(Unit(self.here / "compat/fontconfig/fonts.m", []))
         objects = self.b.compile("Onyx2D", units, self.included())
         self.place(self.b.root, "Onyx2D")
         self.b.dylib("Onyx2D", objects, self.b.root, installed("Onyx2D"), [
@@ -177,6 +194,35 @@ class Drawing:
             "1070.22", "64")
         self.information("CoreGraphics")
 
+    def named_unicode(self):
+        made = self.made("icu")
+        if not (made / "unicode").is_symlink():
+            (made / "unicode").symlink_to(self.b.sdk / "usr/local/include/_foundation_unicode")
+        return made
+
+    def coretext(self):
+        folder = self.here / "CoreText"
+        units = [Unit(next(folder.glob(f"{name}.[cm]")), ["-x", "objective-c"]) for name in CORETEXT]
+        objects = self.b.compile("CoreText", units, [
+            *self.included(), f"-I{folder}/include", f"-I{folder}", f"-I{self.src}/harfbuzz/src",
+            # The name this has for ICU's headers
+            f"-I{self.named_unicode()}"])
+        self.place(self.b.root, "CoreText")
+        self.b.dylib("CoreText", objects, self.b.root, installed("CoreText"), [
+            *self.foundation, *(str(self.b.root / path[1:]) for path in (
+                installed("CoreGraphics"), installed("Onyx2D"), FREETYPE, HARFBUZZ, frameworks.ICU))])
+        self.information("CoreText")
+
+    def fonts(self):
+        into, google = self.b.root / INSTALLED_FONTS[1:], self.src / "google-fonts/ofl"
+        # Its own letters under names that say what they are for. Lists of fonts leave this folder out.
+        (into / ".System").mkdir(parents=True, exist_ok=True)
+        for suffix in ("", "-Italic"):
+            shutil.copy(google / f"inter/Inter{suffix}[opsz,wght].ttf", into / f".System/SystemFont{suffix}.ttf")
+        for path in (*(path for name in FONTS for path in (google / name).glob("*.ttf")),
+                     *(self.src / "noto-cjk/Sans/SubsetOTF/KR").glob("*.otf")):
+            shutil.copy(path, into / path.name.replace("[wght]", ""))
+
     def information(self, name):
         resources = self.place(self.b.root, name) / "Resources"
         resources.mkdir(exist_ok=True)
@@ -187,7 +233,7 @@ class Drawing:
 
     def checked(self):
         """What Libsystem checks of its files, for these."""
-        made = [FREETYPE, PNG, JPEG, *(installed(name) for name in FOLDERS)]
+        made = [FREETYPE, PNG, JPEG, HARFBUZZ, *(installed(name) for name in FOLDERS)]
         looked = check.Check(self.b, {})
         contents = {}
         for path in (*(self.b.root / "usr/lib").rglob("*.dylib"), *(self.b.root / name[1:] for name in (
@@ -224,8 +270,8 @@ def build(here, processor, work, base, galapagos, look):
     parts = Drawing(here, builder)
     wrong = []
     try:
-        for step in (parts.headers, parts.libfreetype, parts.libpng, parts.libjpeg, parts.colorsync, parts.onyx2d,
-                     parts.coregraphics):
+        for step in (parts.headers, parts.libpng, parts.libfreetype, parts.libjpeg, parts.harfbuzz, parts.colorsync,
+                     parts.onyx2d, parts.coregraphics, parts.coretext, parts.fonts):
             step()
         wrong = parts.checked() if look else []
     except Exception:  # noqa: BLE001: the summary is still written
@@ -243,10 +289,14 @@ def licences(here, work, galapagos):
              for part, key in (("url", "url"), ("revision", "commit"))}
     into = work / "licences"
     shutil.rmtree(into, ignore_errors=True)
+    # FreeType offers two licences, and this is the one taken. The fonts all have one and the same.
+    fonts = work / "src/google-fonts/ofl"
+    named = {"freetype": [work / "src/freetype/docs/FTL.TXT"],
+             "google-fonts": [fonts / name / "OFL.txt" for name in ("inter", *FONTS) if name != "tinos"]}
     wrong = [f"{name}: neither the source nor a file of it names a licence"
-             for name in texts.write(work / "src", known, into)]
-    # FreeType offers two licences, and this is the one taken. Its text is in a folder of its own.
-    (into / "freetype.txt").write_bytes((work / "src/freetype/docs/FTL.TXT").read_bytes())
+             for name in texts.write(work / "src", known, into) if name not in named]
+    for name, files in named.items():
+        (into / f"{name}.txt").write_text("\n\n".join(path.read_text(encoding="utf-8") for path in files))
     for name in ("LICENSE", "THIRD-PARTY-NOTICES.md"):
         shutil.copy(here / name, into / f"AppKit-{name}")
     return wrong

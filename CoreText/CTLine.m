@@ -911,6 +911,50 @@ static bool appendFontRun(CFMutableArrayRef runs, CFAttributedStringRef copy, CF
                      ascent, descent, leading);
 }
 
+// Appends the run of the characters from `start` on that the font has no glyphs for and that one other font has: the one
+// that is found for the first of them. They take it together, as the syllables of a Korean text beside a Latin font do,
+// and not each a run of its own. `*taken` is how many there are: none where the first needs more than a glyph of its own,
+// which createClusterRun() is for.
+static bool appendFallbackRun(CFMutableArrayRef runs, CFAttributedStringRef copy, CFDictionaryRef attributes,
+                              CTFontRef font, CFRange range, CFIndex start, const UniChar *characters,
+                              const unsigned char *flags, CGFloat *linePosition, CGFloat *ascent, CGFloat *descent,
+                              CGFloat *leading, CFIndex *taken)
+{
+    CFStringRef string = CFAttributedStringGetString(copy);
+    CFIndex end = start;
+    while (end < range.length && flags[end] == kRunFlagCluster && !CFStringIsSurrogateHighCharacter(characters[end]) &&
+           !KTIsDefaultIgnorableCharacter(characters[end]) && !KTHasEmojiPresentation(characters, range.length, end) &&
+           CFStringGetRangeOfComposedCharactersAtIndex(string, range.location + end).length == 1)
+        ++end;
+    *taken = 0;
+    if (end == start)
+        return true;
+    CTFontRef other = CTFontCreateForString(font, string, CFRangeMake(range.location + start, 1));
+    CGGlyph *glyphs = malloc((size_t) (end - start) * sizeof(*glyphs));
+    if (other == NULL || glyphs == NULL) {
+        free(glyphs);
+        if (other != NULL)
+            CFRelease(other);
+        return true;
+    }
+    CTFontGetGlyphsForCharacters(other, characters + start, glyphs, end - start);
+    CFIndex count = 0;
+    while (count < end - start && glyphs[count] != 0)
+        ++count;
+    bool ok = true;
+    if (count > 0) {
+        CFMutableDictionaryRef changed = CFDictionaryCreateMutableCopy(kCFAllocatorDefault, 0, attributes);
+        CFDictionarySetValue(changed, kCTFontAttributeName, other);
+        ok = appendFontRun(runs, copy, changed, other, CFRangeMake(range.location + start, count), characters + start,
+                           glyphs, false, linePosition, ascent, descent, leading);
+        CFRelease(changed);
+    }
+    free(glyphs);
+    CFRelease(other);
+    *taken = count;
+    return ok;
+}
+
 static bool appendLogicalRuns(CFMutableArrayRef runs, CFAttributedStringRef copy, CFIndex cursor, CFIndex length,
                               bool rightToLeft, CGFloat *linePosition, CGFloat *ascent, CGFloat *descent,
                               CGFloat *leading)
@@ -1018,6 +1062,17 @@ static bool appendLogicalRuns(CFMutableArrayRef runs, CFAttributedStringRef copy
                             break;
                         }
                         position = spanStart = position + 1;
+                        continue;
+                    }
+                    CFIndex taken = 0;
+                    if (!rightToLeft &&
+                        !appendFallbackRun(runs, copy, attributes, font, range, position - range.location, characters,
+                                           clusterFlags, linePosition, ascent, descent, leading, &taken)) {
+                        ok = false;
+                        break;
+                    }
+                    if (taken > 0) {
+                        position = spanStart = position + taken;
                         continue;
                     }
                     CFRange sequence = clippedStringRange(
@@ -1608,7 +1663,7 @@ static bool setEllipsis(KTEllipsis *ellipsis, CFAttributedStringRef string, CFIn
 {
     CFDictionaryRef attributes = CFAttributedStringGetAttributes(string, index, NULL);
     if (ellipsis->line != NULL && attributes == ellipsis->attributes) return true;
-    CFAttributedStringRef text = CFAttributedStringCreate(kCFAllocatorDefault, DARLING_CFSTR("\u2026"), attributes);
+    CFAttributedStringRef text = CFAttributedStringCreate(kCFAllocatorDefault, CFSTR("\u2026"), attributes);
     if (!text) return false;
     CTLineRef line = CTLineCreateWithAttributedString(text);
     CFRelease(text);

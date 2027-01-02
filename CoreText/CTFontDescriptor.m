@@ -682,6 +682,13 @@ CTFontDescriptorRef CTFontDescriptorCreateCopyWithSymbolicTraits(CTFontDescripto
                             forKey: (NSString *) kCTFontCSSWeightAttribute];
         }
     }
+    // The weight of a variable font is a setting too, and the old one would win over the trait.
+    NSDictionary *variation = [attrs objectForKey: (NSString *) kCTFontVariationAttribute];
+    if (((oldValue ^ newValue) & kCTFontTraitBold) != 0 && [variation isKindOfClass: [NSDictionary class]]) {
+        NSMutableDictionary *others = [[variation mutableCopy] autorelease];
+        [others removeObjectForKey: [NSNumber numberWithUnsignedInt: 'wght']];
+        [changes setObject: others forKey: (NSString *) kCTFontVariationAttribute];
+    }
     [changes setObject: traits forKey: (NSString *) kCTFontTraitsAttribute];
     CTFontDescriptorRef result =
             CTFontDescriptorCreateCopyWithAttributes(descriptor, (CFDictionaryRef) changes);

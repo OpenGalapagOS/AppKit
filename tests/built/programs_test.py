@@ -49,9 +49,10 @@ def run(processor, name):
         library = bench.compiled(
             processor, source, folder, "-x", "objective-c", "-fobjc-exceptions", "-fno-objc-arc", "-fblocks",
             "-fconstant-cfstrings", "-DDARLING=1", *(f"-I{folder}" for folder in (
-                HERE, UPSTREAM / "../Onyx2D/include", UPSTREAM / "../CoreGraphics/include")),
+                HERE, UPSTREAM / "../Onyx2D/include", UPSTREAM / "../CoreGraphics/include",
+                UPSTREAM / "../CoreText/include")),
             f"-Wl,{bench.WORK / processor}/root{ONYX2D}", *(flag for framework in (
-                "CoreFoundation", "Foundation", "ColorSync", "CoreGraphics") for flag in ("-framework", framework)))
+                "CoreFoundation", "Foundation", "ColorSync", "CoreGraphics", "CoreText") for flag in ("-framework", framework)))
         return bench.Bench(processor, library, folder).run()
 
 
@@ -65,8 +66,9 @@ def wrong(name, ended, said):
 
 def each(names):
     jobs = [(processor, name) for name, processors in names for processor in processors if processor in bench.BUILT]
-    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-        yield from zip(jobs, pool.map(lambda job: run(*job), jobs))
+    # Processes and not threads, since most of the time Python itself is at work, putting the files together.
+    with concurrent.futures.ProcessPoolExecutor(os.cpu_count()) as pool:
+        yield from zip(jobs, pool.map(run, *zip(*jobs)))
 
 
 class Programs(unittest.TestCase):
